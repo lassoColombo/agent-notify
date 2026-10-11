@@ -121,9 +121,11 @@ func (s *Subscribers) welcome(connection net.Conn) {
 
 	joined := &subscriber{
 		hello: hello, connection: connection, reader: reader,
-		logger:      s.logger.With("subscriber", hello.Name),
-		theWorldNow: s.theWorldNow,
-		wake:        make(chan struct{}, 1),
+		logger: s.logger.With("subscriber", hello.Name),
+		handingOver: handingOver{
+			wakeOn: hello.WakeOn, wantEnded: hello.WantEnded,
+			theWorldNow: s.theWorldNow, wake: make(chan struct{}, 1),
+		},
 	}
 	s.mu.Lock()
 	s.connected = append(s.connected, joined)
@@ -135,7 +137,7 @@ func (s *Subscribers) welcome(connection net.Conn) {
 	// Once, now, with nothing having moved: a subscriber that has just arrived
 	// has a world to be told about and no change to be told of (§A7.6).
 	joined.poke()
-	go joined.write()
+	go joined.serve(joined.sendTheWorld)
 	joined.read()
 
 	s.drop(joined)
@@ -214,77 +216,23 @@ func (s *Subscribers) Close() error {
 }
 
 // A subscriber is one connection, and the goroutine that writes to it.
-//
-// It keeps what a renderer keeps and for the same reason — one slot to be woken
-// in, and a picture of what it last handed over — but the picture answers a
-// different question here. A renderer's says what CHANGED, because the display
-// on the other end is a fresh process that remembers nothing. This one only
-// says whether to write at all: the client on the far end survives its own
-// reconnection and this session-watcher's restart, so it is the end that can
-// say what changed, and it is the end that does.
 type subscriber struct {
-	hello       session.Hello
-	connection  net.Conn
-	reader      *bufio.Reader
-	logger      *slog.Logger
-	theWorldNow func(wantEnded bool) []session.Record
-
-	// wake holds at most one. That single slot is both halves of the problem:
-	// it COALESCES, because every write carries the whole world and a waiting
-	// one is therefore never worth keeping beside a newer one; and it
-	// SERIALISES, because the loop reading it writes one world at a time.
-	wake chan struct{}
-
-	// sent is the world this connection was last given, touched only by the
-	// write goroutine. It is what keeps `wake_on` meaning something on the
-	// wire: without it, a subscriber that asked about kernels alone is written
-	// to every time an agent spends a token (R23).
-	sent session.LastShown
-
-	mu   sync.Mutex
-	done bool
+	hello      session.Hello
+	connection net.Conn
+	reader     *bufio.Reader
+	logger     *slog.Logger
+	handingOver
 }
 
-// poke asks for a write, and never waits for one.
-func (s *subscriber) poke() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.done {
-		return
-	}
-	select {
-	case s.wake <- struct{}{}:
-	default:
-		// One is already waiting, and it will send the same world this one
-		// would have.
-	}
-}
-
-// write is the only goroutine that touches this connection's write side, so a
-// slow peer blocks here and nowhere else.
-func (s *subscriber) write() {
-	for range s.wake {
-		if !s.sendTheWorld() {
-			return
-		}
-	}
-}
-
-func (s *subscriber) sendTheWorld() bool {
-	first := !s.sent.HasSeenAView()
-	moved, departed := s.sent.Replace(s.theWorldNow(s.hello.WantEnded), s.hello.WakeOn)
-	if !first && len(moved) == 0 && !departed {
-		// Nothing this subscriber asked about moved. The changes are thrown
-		// away rather than sent: they are this end's answer to "is this worth
-		// writing", and the far end's memory outlives this connection, so its
-		// answer to "what changed" is the one that survives a restart (R22).
-		return true
-	}
-
-	// ViewOf is what a renderer calls here too. Only half of what it returns is
-	// wanted on the wire — the world, not the changes — and calling it anyway is
-	// what marks this connection as having been handed something.
-	world := s.sent.ViewOf(moved)
+// sendTheWorld is a subscriber's last step, and the only goroutine that
+// touches this connection's write side, so a slow peer blocks here and nowhere
+// else.
+//
+// Only half of the view is wanted on the wire — the world, not the changes.
+// The changes are this end's answer to "is this worth writing", and the far
+// end's memory outlives both this connection and this process, so its answer
+// to "what changed" is the one that survives a restart (R22).
+func (s *subscriber) sendTheWorld(world session.View) bool {
 	encoded, err := json.Marshal(session.Snapshot{
 		Kind: session.KindSnapshot, Sessions: world.Sessions,
 	})
@@ -320,13 +268,7 @@ func (s *subscriber) read() {
 }
 
 func (s *subscriber) close() {
-	s.mu.Lock()
-	if s.done {
-		s.mu.Unlock()
-		return
+	if s.handingOver.close() {
+		_ = s.connection.Close()
 	}
-	s.done = true
-	close(s.wake)
-	s.mu.Unlock()
-	_ = s.connection.Close()
 }

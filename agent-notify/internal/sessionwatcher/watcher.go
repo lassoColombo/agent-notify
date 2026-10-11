@@ -195,7 +195,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 	// Before anything is run, what is there to run. Everything core does with
 	// an integration from here on is decided by what it said here.
 	w.askWhatEachIntegrationAnswers()
-	w.startRenderers(ctx)
+	w.startRenderers()
 
 	// Reconciling from the store at startup is what makes every poke losable:
 	// a session-watcher that has just started knows everything a session-watcher
@@ -216,7 +216,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 			w.logger.Info("session-watcher stopping")
 			return nil
 		case <-reload:
-			w.reloadConfiguration(ctx)
+			w.reloadConfiguration()
 		case why := <-woken:
 			w.reconcile(why)
 		case <-tick.C:
@@ -525,7 +525,7 @@ func (w *Watcher) prune() {
 // Values that cannot change under a running process say so rather than
 // pretending to apply: the paths were fixed when this process started, and a
 // socket cannot move without every client being told (§A14).
-func (w *Watcher) reloadConfiguration(ctx context.Context) {
+func (w *Watcher) reloadConfiguration() {
 	settings, problems := config.Load(w.opened.Layout.ConfigFile)
 	for _, problem := range problems {
 		w.logger.Warn("configuration", "problem", problem.Error())
@@ -536,7 +536,7 @@ func (w *Watcher) reloadConfiguration(ctx context.Context) {
 	// This is the gesture a person makes after rebuilding an integration, so it
 	// is the one place a changed answer can be noticed.
 	w.askWhatEachIntegrationAnswers()
-	w.startRenderers(ctx)
+	w.startRenderers()
 
 	// Reload is also how a person retries: a container that was broken, or
 	// missing, or misspelled, gets another go on the next sweep rather than
@@ -553,6 +553,9 @@ func (w *Watcher) reloadConfiguration(ctx context.Context) {
 }
 
 func (w *Watcher) close() {
+	for _, drawing := range w.renderers {
+		drawing.close()
+	}
 	if w.subs != nil {
 		_ = w.subs.Close()
 	}
