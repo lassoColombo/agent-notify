@@ -208,9 +208,16 @@ func TestASessionThatIsGoneIsNotAPaneProblem(t *testing.T) {
 // there now", and `focus-session` printed "X is in front" at somebody looking
 // at a different screen entirely. Nothing is in front of nobody: the answer is
 // a word that says which nothing it was (§A11.3).
+//
+// The empty ZELLIJ_SESSION_NAME is the test saying which caller it is standing
+// in for, and it is not decoration. `go test` is usually run FROM a zellij pane,
+// and a focus asked from one is now allowed to bring that terminal along — so
+// without this line the suite would take the terminal somebody is running it in
+// to a throwaway session and leave it there. See [HowToArrive].
 func TestFocusOnASessionNobodyIsLookingAt(t *testing.T) {
 	zellij := realZellij(t)
 	name, pane := session(t, zellij)
+	t.Setenv(sessionVariable, "")
 
 	coordinates, _ := json.Marshal(Coordinates{Session: name, Pane: pane})
 	outcome, err := Focus(zellij, coordinates)
@@ -222,6 +229,98 @@ func TestFocusOnASessionNobodyIsLookingAt(t *testing.T) {
 	}
 	if !strings.Contains(outcome.Detail, "zellij attach") {
 		t.Errorf("detail = %q — a named failure should say what to do next", outcome.Detail)
+	}
+}
+
+// TestHowToArrive is the rule for getting somebody to a session, as a table,
+// because the one branch of it that cannot be tested against a real zellij is
+// the one worth being sure of.
+//
+// Why it cannot: zellij moves a terminal between sessions only for a program
+// that terminal itself started, and nothing a test can do counts as one. A
+// client built the way `viewer` builds it is a `zellij attach` inside another
+// session's pane, and keystrokes written into that pane with `write-chars`
+// arrive as bytes on a pty rather than as input from the client — measured on
+// 0.45.1, the command runs and the terminal stays exactly where it was. What a
+// person pressing the picker's key does, `go test` cannot.
+func TestHowToArrive(t *testing.T) {
+	looking := []Client{{ID: 1, Pane: "terminal_2"}}
+
+	for _, one := range []struct {
+		what   string
+		here   string
+		target string
+		who    []Client
+		want   Arrival
+	}{{
+		what:   "somebody is already looking at it",
+		here:   "elsewhere",
+		target: "work",
+		who:    looking,
+		want:   FocusThePane,
+	}, {
+		what:   "somebody is looking and it is this very terminal",
+		here:   "work",
+		target: "work",
+		who:    looking,
+		want:   FocusThePane,
+	}, {
+		what:   "nobody is looking, and this was asked from another session",
+		here:   "elsewhere",
+		target: "work",
+		want:   BringThisTerminal,
+	}, {
+		what:   "nobody is looking, and this was not asked from zellij at all",
+		here:   "",
+		target: "work",
+		want:   NobodyToBring,
+	}, {
+		what:   "nobody is looking, and this is a pane of that same session",
+		here:   "work",
+		target: "work",
+		want:   NobodyToBring,
+	}} {
+		t.Run(one.what, func(t *testing.T) {
+			if got := HowToArrive(one.here, one.target, one.who); got != one.want {
+				t.Errorf("HowToArrive(%q, %q, %d clients) = %q, want %q",
+					one.here, one.target, len(one.who), got, one.want)
+			}
+		})
+	}
+}
+
+// TestFocusAskedFromAPaneStopsSayingNotAttached is the half of the switch a
+// test can reach: the decision, taken against a real zellij, and the answer
+// when the terminal does not come.
+//
+// Asked from inside a pane, a session nobody is looking at is no longer the end
+// of the story, so `not-attached` would now be the wrong word — this program is
+// standing in a terminal that could have come. Here it cannot: the session
+// named in the environment has no client to move, so zellij takes the switch,
+// exits 0 and moves nobody, and the honest answer is that it was asked and
+// nothing happened. `refused` is that answer; a claim of success would be the
+// bug this whole file exists to prevent.
+func TestFocusAskedFromAPaneStopsSayingNotAttached(t *testing.T) {
+	zellij := realZellij(t)
+	name, pane := session(t, zellij)
+	// A second real session, so the name in the environment is one zellij can
+	// resolve — a name it cannot is a socket nothing answers, and `zellij
+	// action` then hangs until this program's own timeout rather than telling
+	// anybody anything.
+	elsewhere, _ := namedSession(t, zellij, "-elsewhere")
+	t.Setenv(sessionVariable, elsewhere)
+
+	coordinates, _ := json.Marshal(Coordinates{Session: name, Pane: pane})
+	outcome, err := Focus(zellij, coordinates)
+	if err != nil {
+		t.Fatalf("Focus: %v", err)
+	}
+	if outcome.OK {
+		t.Fatalf("outcome = %+v — nobody was brought anywhere", outcome)
+	}
+	if outcome.Problem != container.Refused {
+		t.Errorf("outcome = %+v, want refused: asked from a pane, `not-attached` is no "+
+			"longer true — there was a terminal here and it did not come", outcome)
 	}
 }
 

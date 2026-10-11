@@ -3,11 +3,12 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/lassoColombo/agent-notify/subscribe"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/lassoColombo/agent-notify/container"
+	"github.com/lassoColombo/agent-notify/subscribe"
 )
 
 // Name is what this integration calls itself: its config table, its entry in
@@ -119,6 +120,60 @@ func Interpret(zellij Zellij, captured json.RawMessage) (any, error) {
 // here until core adopts the word (§A11.3).
 const NotAttached = container.Problem("not-attached")
 
+// An Arrival is how somebody can be got to the session a focus is aimed at,
+// and there are exactly three answers.
+type Arrival string
+
+const (
+	// FocusThePane: a terminal is already showing that session, so the work is
+	// the ordinary one of moving its tab and pane.
+	FocusThePane Arrival = "focus-the-pane"
+	// BringThisTerminal: no terminal is showing it, but this program was
+	// started from one that could come.
+	BringThisTerminal Arrival = "bring-this-terminal"
+	// NobodyToBring: no terminal is showing it and none is reachable from here.
+	NobodyToBring Arrival = "nobody-to-bring"
+)
+
+// HowToArrive is the choice between them, and it is pure so that the rule can
+// be read and tested without a terminal anybody has to be looking at.
+//
+// `here` is the session this program is itself running in, which is empty
+// whenever a focus was not asked for from inside zellij — the menu-bar item, a
+// notification, anything under launchd. It is the whole of what makes the
+// second answer possible: zellij will move a terminal between sessions only for
+// a program that terminal started (see [Zellij.SwitchSession]), so the question
+// "can anybody be brought here" is really "was this run from somebody".
+//
+// A session that already has a viewer is never switched INTO, and that is a
+// decision rather than an optimisation. That viewer may be a second terminal in
+// another window, which the container outside this one has just brought to the
+// front; dragging the window somebody is typing in across to the same session
+// would undo it and move the wrong person.
+func HowToArrive(here, target string, clients []Client) Arrival {
+	switch {
+	case len(clients) > 0:
+		return FocusThePane
+	case here != "" && here != target:
+		return BringThisTerminal
+	default:
+		// Either nothing says where this is running, or it is running in a pane
+		// of the very session nobody is attached to — a shell that outlived the
+		// terminal it was started in. Switching a session to itself moves
+		// nobody, and there is nobody here to move.
+		return NobodyToBring
+	}
+}
+
+// theSessionThisIsRunningIn is zellij's own answer to "where is this", read
+// from this process's environment rather than from the record.
+//
+// It is the same variable [Capture] reads, and it means something different
+// here. There it is the agent's pane, captured inside the agent's process and
+// stored. Here it is whoever is asking — the picker under its keybinding, or a
+// command somebody typed — and it is never stored anywhere.
+func theSessionThisIsRunningIn() string { return os.Getenv(sessionVariable) }
+
 // Focus brings the pane to the front: its tab first, then the pane.
 //
 // It re-reads where the pane is rather than trusting the stored tab, because a
@@ -149,6 +204,14 @@ const NotAttached = container.Problem("not-attached")
 //     did anything at all. So the only honest proof that a focus landed is to
 //     read the state back and see the pane in front, which is what the second
 //     read is. It costs two subprocesses on a path a person just clicked.
+//
+// ── AND WHY A SESSION WITH NO VIEWER IS NOT ALWAYS THE END ──────────────────
+// `not-attached` used to be the answer to every session nobody was looking at,
+// and for most callers it still is. But when the asking comes from a terminal —
+// the picker, opened by its keybinding in the session you are reading this in —
+// that terminal is itself the viewer the session is missing, and zellij will
+// move it (see [Zellij.SwitchSession]). Which of the two happens is
+// [HowToArrive], asked once, before anything is done to anybody.
 func Focus(zellij Zellij, coordinates json.RawMessage) (container.Outcome, error) {
 	var where Coordinates
 	if err := json.Unmarshal(coordinates, &where); err != nil || !where.ours() {
@@ -180,30 +243,50 @@ func Focus(zellij Zellij, coordinates json.RawMessage) (container.Outcome, error
 	if err != nil {
 		return container.Failed(container.NotRunning, err.Error()), nil
 	}
-	if len(clients) == 0 {
-		return container.Failed(NotAttached, fmt.Sprintf(
-			"zellij session %q is running but no terminal is attached to it, so there is "+
-				"nothing to bring to the front — `zellij attach %s` first",
-			where.Session, where.Session)), nil
-	}
 
-	// From here the session is demonstrably alive, the pane is demonstrably
-	// there and somebody is demonstrably looking, so anything that goes wrong
-	// is zellij declining rather than zellij being absent — two words, because
-	// they deserve different next moves.
-	if err := zellij.GoToTab(where.Session, pane.TabID); err != nil {
-		return container.Failed(container.Refused, err.Error()), nil
-	}
-	// The guard is "already in front of its own tab", not `pane.Focused`, and
-	// the difference is a bug somebody had to close a floating pane by hand to
-	// get past: a tab has TWO focused panes, so the focused TILED pane is
-	// `Focused` and behind the floating layer at the same time. Skipping the
-	// focus there skipped it in precisely the case that needed it most, because
-	// `focus-pane-id` on a tiled pane is what LOWERS that layer — measured on
-	// 0.45.1, it exits 0 and hides the floating panes rather than refusing.
-	if !inFrontOfItsOwnTab(pane, tabs) {
-		if err := zellij.FocusPane(where.Session, where.Pane); err != nil {
+	switch HowToArrive(theSessionThisIsRunningIn(), where.Session, clients) {
+	case NobodyToBring:
+		return container.Failed(NotAttached, fmt.Sprintf(
+			"zellij session %q is running and no terminal is showing it, and this focus was "+
+				"not asked for from inside a zellij pane, so there is nothing here to bring "+
+				"— `zellij attach %s` first",
+			where.Session, where.Session)), nil
+
+	case BringThisTerminal:
+		// One command does the whole arrival: the terminal leaves the session it
+		// is in, attaches to this one, and lands on this pane with its tab
+		// active. The go-to-tab and focus-pane below would be asking a session
+		// nobody is in yet to rearrange itself, which is the no-op this branch
+		// exists to stop reporting as a focus.
+		if err := zellij.SwitchSession(where.Session, where.Pane); err != nil {
 			return container.Failed(container.Refused, err.Error()), nil
+		}
+		// zellij answers before the terminal has finished arriving — measured at
+		// 25ms out and 130ms in on 0.45.1 — so the read-back below would find a
+		// session with no clients in it and call a switch that worked a refusal.
+		if err := waitForSomebody(zellij, where.Session); err != nil {
+			return container.Failed(container.Refused, err.Error()), nil
+		}
+
+	case FocusThePane:
+		// From here the session is demonstrably alive, the pane is demonstrably
+		// there and somebody is demonstrably looking, so anything that goes wrong
+		// is zellij declining rather than zellij being absent — two words, because
+		// they deserve different next moves.
+		if err := zellij.GoToTab(where.Session, pane.TabID); err != nil {
+			return container.Failed(container.Refused, err.Error()), nil
+		}
+		// The guard is "already in front of its own tab", not `pane.Focused`, and
+		// the difference is a bug somebody had to close a floating pane by hand to
+		// get past: a tab has TWO focused panes, so the focused TILED pane is
+		// `Focused` and behind the floating layer at the same time. Skipping the
+		// focus there skipped it in precisely the case that needed it most, because
+		// `focus-pane-id` on a tiled pane is what LOWERS that layer — measured on
+		// 0.45.1, it exits 0 and hides the floating panes rather than refusing.
+		if !inFrontOfItsOwnTab(pane, tabs) {
+			if err := zellij.FocusPane(where.Session, where.Pane); err != nil {
+				return container.Failed(container.Refused, err.Error()), nil
+			}
 		}
 	}
 
@@ -311,6 +394,50 @@ func inFrontOfItsOwnTab(pane Pane, tabs []Tab) bool {
 		}
 	}
 	return false
+}
+
+// arrivalTimeout and arrivalPoll bound the wait for a switched terminal, and
+// they are not configuration for the same reason no timeout here is: the
+// question they answer is how fast zellij reattaches a client, which is a fact
+// about zellij rather than a preference anybody holds.
+//
+// The wait is measured in tens of milliseconds and the timeout is a hundred
+// times that, because it is there for the case where the terminal never comes
+// at all, not to make a slow one fit. It stays well inside core's five seconds
+// for one focus step, so the layer above this still fails with its own words
+// rather than with a deadline.
+const (
+	arrivalTimeout = 2 * time.Second
+	arrivalPoll    = 25 * time.Millisecond
+)
+
+// waitForSomebody blocks until a terminal is in that session, which is what
+// makes the read-back after a switch mean anything.
+//
+// `switch-session` answers as soon as it has told the terminal to go, not when
+// it has arrived, so the state read immediately afterwards is a session that
+// still has nobody in it — and Verdict is quite right to say nothing is in
+// front of nobody. Measured on 0.45.1, the gap is about a tenth of a second.
+//
+// A session that cannot be read at all is not the thing being waited for and
+// stops the wait: the switch has already happened, so a session that has gone
+// missing underneath it is a failure to report rather than one to sit through.
+func waitForSomebody(zellij Zellij, session string) error {
+	deadline := time.Now().Add(arrivalTimeout)
+	for {
+		clients, err := zellij.Clients(session)
+		switch {
+		case err != nil:
+			return err
+		case len(clients) > 0:
+			return nil
+		case time.Now().After(deadline):
+			return fmt.Errorf(
+				"zellij took the switch to session %q and %s later no terminal is in it",
+				session, arrivalTimeout)
+		}
+		time.Sleep(arrivalPoll)
+	}
 }
 
 func paneOf(panes []Pane, pane int) (Pane, bool) {

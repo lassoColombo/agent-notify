@@ -97,8 +97,13 @@ func TestCaptureReadsTheEnvironmentAndNothingElse(t *testing.T) {
 }
 
 func TestASessionOutsideZellijCapturesNothingUseful(t *testing.T) {
-	os.Unsetenv(sessionVariable)
-	os.Unsetenv(paneVariable)
+	// Emptied through t.Setenv rather than unset outright, because an
+	// os.Unsetenv here is not undone when this test ends: it left every test
+	// after it believing it was running outside zellij, which is the one
+	// condition [HowToArrive] turns on. The value this program reads is
+	// os.Getenv either way, and both spellings answer "".
+	t.Setenv(sessionVariable, "")
+	t.Setenv(paneVariable, "")
 
 	captured, err := Capture()
 	if err != nil {
@@ -231,7 +236,12 @@ esac
 // running, and there is no screen to put anything in front of. That is neither
 // "gone" nor "refused", and the next move — `zellij attach` — belongs to no
 // other failure (§A11.3).
+//
+// The empty ZELLIJ_SESSION_NAME is which caller this is: the menu bar, a
+// notification, anything under launchd. Asked from a pane the answer is a
+// different one, which is the test below this.
 func TestFocusWithNobodyAttachedIsItsOwnWord(t *testing.T) {
+	t.Setenv(sessionVariable, "")
 	script := `#!/bin/sh
 case "$4" in
   list-panes) echo '[{"id":60,"is_plugin":false,"is_focused":false,"is_floating":false,"tab_id":3,"tab_name":"work"}]' ;;
@@ -255,6 +265,77 @@ esac
 	}
 	if !strings.Contains(outcome.Detail, "home") {
 		t.Errorf("detail = %q — it should name the session to attach to", outcome.Detail)
+	}
+}
+
+// TestAFocusAskedFromAPaneBringsTheTerminal is the same session, nobody
+// attached, asked from somewhere a terminal could come from — and it is the
+// whole of the branch, including the exact command that does it.
+//
+// The stand-in zellij is a session that starts empty and has somebody in it
+// from the moment it is asked to switch, which is what a real one does about a
+// tenth of a second after answering. Everything about this is checkable here
+// except the part zellij keeps to itself — whether it will move a terminal for
+// this particular caller — and that is measured by hand, against a real one.
+//
+// What the recorded arguments are for: `--session` is the difference between
+// this working and this being a silent no-op, and it is an easy thing to add
+// back for consistency with every other command here. A test that only checked
+// the outcome would pass with it, because the stand-in answers the same way
+// either way.
+func TestAFocusAskedFromAPaneBringsTheTerminal(t *testing.T) {
+	t.Setenv(sessionVariable, "somewhere-else")
+
+	directory := t.TempDir()
+	arrived := filepath.Join(directory, "arrived")
+	asked := filepath.Join(directory, "asked")
+	script := `#!/bin/sh
+echo "$@" >> ` + asked + `
+for argument in "$@"; do
+  if [ "$argument" = "switch-session" ]; then : > ` + arrived + `; exit 0; fi
+done
+if [ -f ` + arrived + ` ]; then here=true; else here=false; fi
+case "$4" in
+  list-panes) echo "[{\"id\":60,\"is_plugin\":false,\"is_focused\":$here,\"is_floating\":false,\"tab_id\":3,\"tab_name\":\"work\"}]" ;;
+  list-tabs)  echo "[{\"tab_id\":3,\"name\":\"work\",\"active\":$here,\"are_floating_panes_visible\":false}]" ;;
+  list-clients)
+    printf 'CLIENT_ID ZELLIJ_PANE_ID RUNNING_COMMAND\n'
+    if [ -f ` + arrived + ` ]; then printf '1         terminal_60    nu\n'; fi ;;
+  *) exit 0 ;;
+esac
+`
+	path := filepath.Join(directory, "zellij")
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	coordinates, _ := json.Marshal(Coordinates{Session: "home", Pane: 60, Tab: 3})
+	outcome, err := Focus(Zellij{Binary: path, Timeout: 5 * time.Second}, coordinates)
+	if err != nil {
+		t.Fatalf("Focus: %v", err)
+	}
+	if !outcome.OK {
+		t.Fatalf("outcome = %+v — the terminal came and this said otherwise", outcome)
+	}
+
+	recorded, err := os.ReadFile(asked)
+	if err != nil {
+		t.Fatalf("nothing recorded what zellij was asked: %v", err)
+	}
+	var switching string
+	for _, line := range strings.Split(strings.TrimSpace(string(recorded)), "\n") {
+		if strings.Contains(line, "switch-session") {
+			switching = line
+		}
+	}
+	switch {
+	case switching == "":
+		t.Fatalf("nobody was ever asked to switch: %s", recorded)
+	case !strings.Contains(switching, "switch-session home --pane-id terminal_60"):
+		t.Errorf("asked %q, want the session and the pane it is to land on", switching)
+	case strings.Contains(switching, "--session"):
+		t.Errorf("asked %q — with --session this program is its own throwaway client "+
+			"and the terminal stays exactly where it is", switching)
 	}
 }
 
