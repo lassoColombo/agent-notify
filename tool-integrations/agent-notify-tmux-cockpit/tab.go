@@ -34,7 +34,7 @@ func (t Tab) Reconcile(desire Desire) (World, error) {
 		if err != nil {
 			return World{}, err
 		}
-		step, more := Next(world, t.List, Want(world, t.List, desire), min(desire.Width, t.ListWidth), desire.Height)
+		step, more := Next(world, t.List, Want(world, t.List, desire), min(desire.Width, t.ListWidth), desire.Height, desire.Strip)
 		if !more {
 			return world, nil
 		}
@@ -171,8 +171,9 @@ func latest(clients []Client, fits func(Client) bool) (Client, bool) {
 // Open is the key that shows the tab: `client` is the terminal it was pressed
 // in. The tab is made if there is none, linked into that terminal's session
 // if it is not there yet, and selected; pressed on the tab itself, it goes
-// back to the window before. `list` is the command a new tab's list runs.
-func Open(tmux Tmux, client string, list []string) error {
+// back to the window before. A new tab's window is called `name`, and its
+// list runs the command `list`.
+func Open(tmux Tmux, client, name string, list []string) error {
 	clients, err := tmux.Clients()
 	if err != nil {
 		return err
@@ -189,7 +190,7 @@ func Open(tmux Tmux, client string, list []string) error {
 	}
 	tab, found := world.List()
 	if !found {
-		if tab, err = create(tmux, list, width, height); err != nil {
+		if tab, err = create(tmux, name, list, width, height); err != nil {
 			return err
 		}
 	}
@@ -222,9 +223,9 @@ func linkedInto(views []View, session string) bool {
 // can see the session. tmux refuses a second session of that name: if the key
 // was pressed twice, the second finds the first one's tab; and if what is left
 // of an old tab holds the name, the new one is a window beside it.
-func create(tmux Tmux, list []string, width, height string) (Pane, error) {
+func create(tmux Tmux, name string, list []string, width, height string) (Pane, error) {
 	target := "=" + tabSession + ":"
-	session := append([]string{"new-session", "-d", "-s", tabSession, "-n", tabName, "-x", width, "-y", height}, list...)
+	session := append([]string{"new-session", "-d", "-s", tabSession, "-n", name, "-x", width, "-y", height}, list...)
 	// Nobody is attached to the hidden session, ever, so a server that
 	// destroys unattached sessions would destroy it the moment this returns.
 	_, refused := tmux.run(append(session, ";",
@@ -237,7 +238,7 @@ func create(tmux Tmux, list []string, width, height string) (Pane, error) {
 				return tab, nil
 			}
 		}
-		pane, err := tmux.run(append([]string{"new-window", "-d", "-t", target, "-n", tabName,
+		pane, err := tmux.run(append([]string{"new-window", "-d", "-t", target, "-n", name,
 			"-P", "-F", "#{pane_id}"}, list...)...)
 		if err != nil {
 			return Pane{}, fmt.Errorf("cannot make the tab: %w (and before that: %v)", err, refused)

@@ -55,6 +55,9 @@ func (p Pane) given(width, height int) Pane {
 
 func (p Pane) byHand() Pane { p.ResizedByHand = true; return p }
 
+// stripped is a list that is its strip (D-150).
+func (p Pane) stripped() Pane { p.Strip = true; return p }
+
 func (p Pane) onScreen() Pane {
 	p.Views = slices.Clone(p.Views)
 	for i := range p.Views {
@@ -97,9 +100,9 @@ func world(tabInFront bool, panes ...Pane) World {
 // and its session, and then the server's pid, the pane's size, whether its
 // window names itself, no window held from doing so, the window's size and
 // zoom, the pane floating at column 7 of line 3, and a list given 30 by 12
-// and resized by hand.
+// and resized by hand, and drawn as its strip.
 func line(fields ...string) string {
-	return strings.Join(append(fields, "42", "80", "24", "1", "", "161", "40", "0", "1", "7", "3", "30", "12", "1"), separator)
+	return strings.Join(append(fields, "42", "80", "24", "1", "", "161", "40", "0", "1", "7", "3", "30", "12", "1", "1"), separator)
 }
 
 // TestALinkedWindowIsOnePaneSeenTwice: `list-panes -a` prints a pane once per
@@ -127,7 +130,7 @@ func TestALinkedWindowIsOnePaneSeenTwice(t *testing.T) {
 	}
 	if got := w.Panes["%2"]; w.Server != 42 || got.Width != 80 || got.Height != 24 || !got.AutoRename ||
 		got.WindowWidth != 161 || got.WindowHeight != 40 || got.WindowZoomed || !got.Floating || got.Left != 7 || got.Top != 3 ||
-		got.GivenWidth != 30 || got.GivenHeight != 12 || !got.ResizedByHand {
+		got.GivenWidth != 30 || got.GivenHeight != 12 || !got.ResizedByHand || !got.Strip {
 		t.Errorf("the server is %d and the stand-in reads %+v", w.Server, got)
 	}
 	if got := w.Where("%5"); got != "home:2" {

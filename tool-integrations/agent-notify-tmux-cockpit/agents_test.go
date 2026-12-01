@@ -95,12 +95,12 @@ func TestSectionsGoMostUrgentFirst(t *testing.T) {
 	}
 	w := world(true, theList, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"), at("%8", "@1"))
 	sections := Sections(Agents(records, socket, w, "%1"))
-	var titles []string
+	var kernels []session.Kernel
 	for _, section := range sections {
-		titles = append(titles, section.Title)
+		kernels = append(kernels, section.Kernel)
 	}
-	if len(titles) != 3 || titles[0] != "needs you" || titles[1] != "pondering deeply" || titles[2] != "working" {
-		t.Errorf("sections = %v", titles)
+	if len(kernels) != 3 || kernels[0] != session.BlockedOnYou || kernels[1] != "pondering-deeply" || kernels[2] != session.Working {
+		t.Errorf("sections = %v", kernels)
 	}
 	if got := names(Flatten(sections)); got[0] != "b" || got[1] != "p" || len(got) != 4 {
 		t.Errorf("order = %v", got)

@@ -12,7 +12,7 @@ func said(step Step) string { return strings.Join(step.Args, " ") }
 
 func next(t *testing.T, w World, want string) (Step, bool) {
 	t.Helper()
-	return Next(w, "%1", want, 30, 10)
+	return Next(w, "%1", want, 30, 10, false)
 }
 
 // nothing fails if there is a step.
@@ -86,8 +86,8 @@ func TestTheWayBackIsWrittenBeforeThePaneIsTaken(t *testing.T) {
 			last, hooks = i, hooks+1
 		}
 	}
-	if hooks != len(events)+1 {
-		t.Fatalf("%d hooks are written, and there is one per event and one on the tab's window: %s", hooks, said(step))
+	if hooks != len(events)+2 {
+		t.Fatalf("%d hooks are written, and there is one per event and two on the tab's window: %s", hooks, said(step))
 	}
 	theSwap := step.Args[len(step.Args)-1]
 	if got := step.Args[last+1:]; len(got) < 6 || got[len(got)-6] != "if-shell" || got[len(got)-3] != tab ||
@@ -124,12 +124,16 @@ func TestTheHooksSendTheBorrowedPaneHome(t *testing.T) {
 			t.Errorf("on %s:\n%s\nwant\n%s", event, strings.Join(got, " "), want)
 		}
 	}
-	onTheTab := strings.Join(hooks[len(events):].argv(), " ")
+	onTheTab := strings.Join(hooks[len(events):len(events)+1].argv(), " ")
 	if !strings.HasPrefix(onTheTab, "set-hook -w -t "+tab+" window-layout-changed["+hookName+"] if-shell -F -t "+tab+
 		" '#{&&:#{==:#{window_id},"+tab+"},#{==:#{P:#{?#{==:#{"+roleOption+"},list},1,}},}}' { if-shell -F -t "+tab+
 		" '#{&&:#{==:#{window_id},"+tab+"},#{P:#{?#{"+standInOption+"},1,}}}' { "+home+" } ; ") ||
 		!strings.HasSuffix(onTheTab, "; kill-pane -t %2 } { "+key+" }") {
 		t.Errorf("on the tab's window: %s", onTheTab)
+	}
+	focus := strings.Join(hooks[len(events)+1:].argv(), " ")
+	if want := "set-hook -w -t " + tab + " window-pane-changed[" + hookName + "] if-shell -F -t " + tab + " '" + onScreen(tab) + "' { " + key + " }"; focus != want {
+		t.Errorf("as the focus moves on the tab's window:\n%s\nwant\n%s", focus, want)
 	}
 
 	// and with nothing borrowed there is only the list to wake
@@ -370,7 +374,41 @@ func TestTheListFloatsInTheTopRightCorner(t *testing.T) {
 		{"resized by hand again", theirs.sized(120, 30), 24, 8, byHand(120, 30)},
 		{"its own size, as the tab now holds it", theirs.inWindowOf(160, 15).sized(50, 13).floatingAt(109, 1), 24, 8, ""},
 	} {
-		step, more := Next(world(true, one.list, onTheStage, holding), "%1", "%5", one.width, one.height)
+		step, more := Next(world(true, one.list, onTheStage, holding), "%1", "%5", one.width, one.height, false)
+		if got := said(step); more != (one.want != "") || got != one.want {
+			t.Errorf("%s:\n step = %q\n want   %q", one.name, got, one.want)
+		}
+	}
+}
+
+// TestTheListIsSizedAsItsStrip: one line in the corner, of
+// a size nobody is taken to have given it, and back to the size it was
+// given after, which is theirs if they resized it by hand (D-150).
+func TestTheListIsSizedAsItsStrip(t *testing.T) {
+	strip := "set-option -p -t %1 " + listStripOption + " 1"
+	unstrip := "set-option -p -u -t %1 " + listStripOption
+	theStrip := theList.sized(17, 1).floatingAt(142, 1).stripped()
+	theirs := theList.sized(50, 20).floatingAt(109, 1).given(50, 20).byHand()
+	onTheStage := at("%5", tab).awayFrom("%2")
+	holding := at("%2", "@1").as(roleStandIn)
+	for _, one := range []struct {
+		name          string
+		list          Pane
+		width, height int
+		strip         bool
+		want          string
+	}{
+		{"made a strip", theList, 17, 1, true, "resize-pane -t %1 -x 19 -y 3 ; move-pane -t %1 -X 141 -Y 0 ; " + strip},
+		{"a strip already", theStrip, 17, 1, true, ""},
+		{"a strip, moved by hand", theStrip.floatingAt(40, 5), 17, 1, true, "resize-pane -t %1 -x 19 -y 3 ; move-pane -t %1 -X 141 -Y 0"},
+		{"back from its strip", theStrip, 30, 10, false,
+			"resize-pane -t %1 -x 32 -y 12 ; move-pane -t %1 -X 128 -Y 0 ; " + unstrip + " ; " + writtenDown(30, 10)},
+		{"resized by hand, made a strip", theirs, 24, 1, true, "resize-pane -t %1 -x 26 -y 3 ; move-pane -t %1 -X 134 -Y 0 ; " + strip},
+		{"resized by hand, back from its strip", theirs.sized(24, 1).floatingAt(135, 1).stripped(), 24, 8, false,
+			"resize-pane -t %1 -x 52 -y 22 ; move-pane -t %1 -X 108 -Y 0 ; " + unstrip},
+		{"a strip on a zoomed tab", theList.zoomed(), 17, 1, true, ""},
+	} {
+		step, more := Next(world(true, one.list, onTheStage, holding), "%1", "%5", one.width, one.height, one.strip)
 		if got := said(step); more != (one.want != "") || got != one.want {
 			t.Errorf("%s:\n step = %q\n want   %q", one.name, got, one.want)
 		}

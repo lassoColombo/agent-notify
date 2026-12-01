@@ -4,29 +4,37 @@ A tab of tmux given over to your agents. It has two panes:
 
 - **The list, floating in the top right corner:** every agent running in a
   pane of this tmux server, grouped by what it wants from you (needs you,
-  broke, finished, working, idle), one line each: its name, and how long it
-  has been in that state.
+  broke, finished, working, idle), one line each: the key that puts it on
+  the stage, its name, and how long it has been in that state. A group is a
+  stripe of its state's colour down the left edge of its rows, wearing the
+  state's glyph on the first of them.
   The wait is bold for an agent waiting on you, and turns gold for one that
   has been working for more than fifteen minutes, which is more often stuck
-  than busy. Under them, in a group of their own, **in background**: the
+  than busy. Under them, under a rule that says **in background**: the
   sessions running outside every tmux server, each with its state's glyph,
-  its name dimmed, and its wait. These are shown, not selected, because there
-  is no pane to borrow (see below).
+  no stripe and no key, its name dimmed, and its wait. These are shown, not
+  selected, because there is no pane to borrow (see below).
 - **The stage, the whole tab under it:** the selected agent's own pane. Not a
   copy of it: the pane itself, borrowed from the window it lives in for as
   long as the tab is on screen.
 
 ```
  Do you want to proceed?                    ┌────────────────────┐
- ❯ 1. Yes                                   │ ▲ needs you        │
-   2. No                                    │▌ alpha           2s│
-                                            │                    │
-                                            │ ↻ working          │
-                                            │  beta           31s│
-                                            │  gamma          24m│
-                                            │ ⏎ type  o go to    │
-                                            │ q close            │
+ ❯ 1. Yes                                   │▲ 1 alpha         2s│
+   2. No                                    │↻ 2 beta         31s│
+                                            │  3 gamma        24m│
+                                            │ ? keys             │
                                             └────────────────────┘
+```
+
+While you are on the stage, typing into the agent, the list is one line: a
+glyph per agent in its state's colour, the selected one's on that colour,
+and its name.
+
+```
+ Do you want to proceed?                              ┌────────────┐
+ ❯ 1. Yes                                             │ ▲↻↻  alpha │
+   2. No                                              └────────────┘
 ```
 
 That is all the list says, on purpose (D-132). Where an agent lives is what
@@ -34,13 +42,14 @@ That is all the list says, on purpose (D-132). Where an agent lives is what
 are in the picker.
 
 The list is a panel of its own (D-143), floating over the stage (D-146). It
-sits on Rosé Pine's surface, with each group's header on a band of its
-state's colour and the keys on a band at its foot. It is as big as what it
+sits on Rosé Pine's surface, with each group's stripe in its state's colour
+and the key for the rest on a band at its foot. Every one of those colours is
+yours to change (see Configuration). It is as big as what it
 shows, so that it covers no more of the agent than it has to: as wide as its
 widest line, up to `list_width` and half the tab, and as tall as its lines,
 up to the tab. It grows when an agent or a longer name comes and shrinks when
-it goes. A group's rows are packed under its header, with a line between two
-groups (D-145).
+it goes. No line is left between two groups: a group ends where its stripe's
+colour does (D-150).
 
 Its place is the corner. Move it by hand and it is put back at its next
 look, and so it is when the terminal grows, which leaves a floating pane
@@ -51,6 +60,12 @@ Its size is yours once you resize it, with the mouse or with a key (D-147):
 from then on it keeps the size you left it, in the corner, whatever it
 shows, up to the whole tab. Close the tab with `q` and open it again for a
 list that fits itself.
+
+It is one line whenever the focus is on the stage (D-150), whatever size you
+gave it, and takes its size back once the focus is on it again: it hears of
+the focus moving from a hook on the tab's window (see below), by a key or by
+the mouse. Resizing it resizes nothing under it, so the agent is not
+redrawn for it.
 
 Because the stage holds the real pane, everything in it is tmux's own: what
 you type reaches the agent as it would anywhere, Shift+Enter included; copy
@@ -76,9 +91,12 @@ showing a session can be known (plan.md D-128).
 | --- | --- | --- |
 | list | `j` `k`, arrows, `Ctrl j/k/n/p`, `Alt j/k` | move the cursor; the stage follows once it rests |
 | list | `g` `G` | first, last |
+| list | `{` `}` | the first agent of the group before, or of the next; `{` goes to the first of its own group first |
+| list | `1` … `9` | the agent with that key onto the stage now, the focus left on the list to jump again |
 | list | `Enter` | onto the stage now, rested or not, and the focus with it |
 | list | `o` | go to where the agent lives, leaving the tab: `agent-notify focus-session`, as a banner's tap does |
 | list | `q` | close the tab |
+| list | `?` | the keys, in place of the agents, until the next key |
 | list | `F12` | look at the server now; the tab's hooks type it (see below) |
 | stage | `Alt Shift o` | the list's `o` |
 | stage | anything else | it is the agent's pane |
@@ -87,7 +105,9 @@ showing a session can be known (plan.md D-128).
 | anywhere | `Alt i` | show the tab; on the tab, go back to the window before |
 
 `Alt i`, `Alt Tab`, `Alt Shift o` and `Alt j/k` come from your tmux
-configuration, not from this program (see below).
+configuration, not from this program (see below). The list's own keys are
+yours to change under `keys` (see Configuration), and `?` shows the ones in
+force.
 
 ## Borrowing a pane
 
@@ -112,7 +132,7 @@ Four rules hold it together:
   once that terminal has left. A second terminal that goes to the window of
   the agent on your stage finds the agent, not a stand-in.
 - **The cursor has to rest, and so do you.** A pane is swapped in about a
-  tenth of a second after the cursor stops on it, so going down a list of six
+  tenth of a second after the cursor stops on it (`settle`), so going down a list of six
   does not resize six agents; and as long after you arrive at the tab, so
   passing through it on the way to another window resizes none.
 - **Nothing arrives under your hands.** While the focus is on the stage the
@@ -161,6 +181,7 @@ The options, if you want to look:
 | `@agent-notify-renamed` | a borrowed pane | the window whose `automatic-rename` is off until it is back |
 | `@agent-notify-list-width`, `@agent-notify-list-height` | the list | the size it was given, inside its border |
 | `@agent-notify-list-resized` | the list | `1` once you resized it, and the size is yours |
+| `@agent-notify-list-strip` | the list | `1` while it is one line, a size that is neither written down nor taken for yours |
 
 And the hooks, each a member named `agent-notify-tab` of the hook it is on, so
 that yours are left as they are (`tmux show-hooks -g | grep agent-notify-tab`):
@@ -169,6 +190,7 @@ that yours are left as they are (`tmux show-hooks -g | grep agent-notify-tab`):
 | --- | --- |
 | `session-window-changed`, `client-session-changed`, `client-attached`, `client-detached`, `after-swap-window`, on the server | With no terminal on the tab, the borrowed pane goes home. With one, the pane goes home all the same if a terminal has come to the window it lives in, and the list is woken: `F12` is typed into its pane (`send-keys`). |
 | `window-layout-changed`, on the tab's window | The list is woken; or, if the list is what went, the tab closes itself. |
+| `window-pane-changed`, on the tab's window | The list is woken, with a terminal on the tab: the focus moved between it and the stage. |
 
 They are written whole by every borrow, with the ids of the pane and its
 stand-in in them, and taken away when the tab closes. Ones left behind by a
@@ -206,7 +228,8 @@ bind -n M-k if -F "#{==:#{@agent-notify-tab-role},list}" { send-keys M-k } { sel
 ```
 
 `Alt Tab` selects the tab's other pane, which is the stage from the list and
-the list from the stage (D-146). A hidden list is the stage zoomed, tmux's
+the list from the stage (D-146), and the list is one line or whole
+accordingly (D-150). A hidden list is the stage zoomed, tmux's
 own zoom, which hides floating panes: `Alt Shift Tab` zooms the stage, from
 either pane, and on a zoomed tab unzooms it (D-148); `Alt Tab` on a zoomed
 tab selects the list, which unzooms it too. `M-BTab` is the name tmux gives
@@ -223,6 +246,10 @@ modified keys, and Ghostty, for one, then sends it as `CSI 27;4;79~`, which
 tmux calls `M-S-O`. A terminal that reports no modified keys sends `ESC O`,
 which tmux calls `M-O`.
 
+`Alt Shift o` types `o` and `Alt j/k` type `M-j`/`M-k`, which are the
+list's defaults for `go_to`, `down` and `up`: if you take those keys off
+them under `keys`, type yours here instead.
+
 Outside the tab, `Alt Tab` and `Alt Shift o` reach the program in the pane as
 usual and `Alt j/k` move between panes. And wherever you bind `kill-window`,
 tmux's own prefix `&` included, let the tab close itself instead:
@@ -235,8 +262,8 @@ Two things to keep out of your configuration. A line that sets one of the
 hooks above without an index (`set-hook -g session-window-changed …`) replaces
 the whole hook, this program's member with it, every time the file is loaded:
 give yours an index or a name (`session-window-changed[mine]`). And nothing
-here needs `focus-events`; with it on the list hears of the focus moving
-between it and the stage a little sooner.
+here needs `focus-events`: the tab's `window-pane-changed` hook tells the
+list when the focus moves between it and the stage.
 
 ## Configuration
 
@@ -246,8 +273,65 @@ Under `integrations.tmux-cockpit` in `~/.config/agent-notify/config.yaml`
 | Key | Default | What it does |
 | --- | --- | --- |
 | `settings.tmux` | `tmux` on PATH | where tmux is, when this process's PATH does not say (D-101) |
-| `settings.glyphs` | agent-notify-tmux's | what each state's header wears, keyed on `kernel` |
+| `settings.glyphs` | agent-notify-tmux's | what each state's stripe wears, and its mark on one line, keyed on `kernel` |
 | `settings.list_width` | `48` | the widest the list makes itself, in columns: it is as wide as its widest line, from 20 columns up to this, and never more than half the tab; a size you set by hand is yours, whatever this says |
+| `settings.tab_name` | `agents` | the tab's window's name, which your status line shows; a tab already open keeps the old one until it is closed |
+| `settings.settle` | `120ms` | how long the cursor rests on an agent before its pane comes onto the stage, and a terminal on the tab before anything does; 30ms at least, since a shorter rest swaps every agent a held key passes |
+| `settings.colors` | Rosé Pine | the list's hues, by base24 slot, as `#rrggbb` (below) |
+| `settings.keys` | below | the list's keys, by action (below) |
+
+```yaml
+integrations:
+  tmux-cockpit:
+    settings:
+      tab_name: cockpit
+      settle: 200ms
+      colors:
+        base08: "#ff6188"
+      keys:
+        go_to: [o, space]
+        close: q
+```
+
+The colours have the picker's slot names, so a table written for one is
+written for the other; a slot the list does not paint (`base0A`, `base0B`,
+`base0D`) is refused by name, as the picker refuses one it does not.
+
+| Slot | Default | Is |
+| --- | --- | --- |
+| `base01` | `#1f1d2e` | the list's ground, a glyph on its stripe |
+| `base02` | `#26233a` | the selected row, the keys' band |
+| `base03` | `#6e6a86` | the jump keys, the background's rule, what a key does, the border without the focus |
+| `base04` | `#8c88a6` | waits, idle, background names, the keys, the stand-in's second line |
+| `base05` | `#e0def4` | names, a wait on you, the stand-in's first line |
+| `base08` | `#eb6f92` | needs you: its stripe, its mark on one line |
+| `base09` | `#f6c177` | broke, and a turn gone on too long |
+| `base0C` | `#9ccfd8` | finished a turn, the border with the focus |
+| `base13` | `#fff0ee` | the selected row's key |
+| `base14` | `#609fbb` | working |
+
+The keys are by action, in bubbletea's names (`ctrl+j`, `alt+down`, `enter`,
+`space`). A value is one key or a list of them, and replaces the default;
+`[]` leaves an action with no key. A key given to two actions is refused, and
+so is `f12`, which the tab's hooks type to wake the list.
+
+| Action | Default | Does |
+| --- | --- | --- |
+| `down` | `j` `down` `ctrl+j` `ctrl+n` `alt+j` `alt+down` | the cursor down |
+| `up` | `k` `up` `ctrl+k` `ctrl+p` `alt+k` `alt+up` | the cursor up |
+| `first` | `g` `home` | the first agent |
+| `last` | `G` `end` | the last agent |
+| `choose` | `enter` | onto the stage now, and the focus with it |
+| `jump` | `1` … `9` | the first key's agent onto the stage now, the second key's the second, and so on, the focus left on the list; each row shows its key |
+| `next_group` | `}` | the first agent of the next group |
+| `previous_group` | `{` | the first agent of the cursor's group, or of the one before |
+| `go_to` | `o` | go to where the agent lives |
+| `close` | `q` `ctrl+c` | close the tab |
+| `help` | `?` | the keys in force, in place of the agents, until the next key; the foot says its key, or, with none, `choose`'s, `go_to`'s and `close`'s |
+
+A configuration the list cannot use is refused, with the key it is under, by
+every command, `close` and `restore` included: the tab does not open on it,
+and one already open is closed with `q`.
 
 No timeout is configurable: one tmux invocation is bounded at 2s, and one that
 expires is left for the next look.

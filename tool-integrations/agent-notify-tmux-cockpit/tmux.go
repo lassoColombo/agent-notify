@@ -19,7 +19,6 @@ const (
 	// and since tmux refuses a second session of the same name, making it is
 	// also what keeps two tabs from being opened at once.
 	tabSession = "_agents"
-	tabName    = "agents"
 
 	// tabOption is on the tab's window, for the tmux configuration's keys.
 	tabOption = "@agent-notify-tab"
@@ -39,10 +38,13 @@ const (
 
 	// What the list carries about its size (D-147): the size it was given,
 	// inside its border, and `1` once somebody resized it by hand, after
-	// which that size is theirs.
+	// which that size is theirs. And `1` while it is its strip (D-150), a
+	// size nobody gave it, which is neither written down nor taken for one
+	// somebody did.
 	listWidthOption   = "@agent-notify-list-width"
 	listHeightOption  = "@agent-notify-list-height"
 	listResizedOption = "@agent-notify-list-resized"
+	listStripOption   = "@agent-notify-list-strip"
 
 	// hookName is the name the tab's hooks are stored under, each a member of
 	// the hook it is on, so that they are replaced and removed without

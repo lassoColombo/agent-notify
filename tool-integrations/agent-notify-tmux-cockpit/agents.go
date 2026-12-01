@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"slices"
-	"strings"
 
 	"github.com/lassoColombo/agent-notify/session"
 )
@@ -115,23 +114,13 @@ func outsideTmux(record session.Record) bool {
 
 // Section is one group of the list: the agents in one state.
 type Section struct {
-	Title  string
 	Kernel session.Kernel
 	Agents []Agent
 }
 
-// titles say a state the way the list does: by what it wants from you.
-var titles = map[session.Kernel]string{
-	session.BlockedOnYou:  "needs you",
-	session.Broke:         "broke",
-	session.FinishedATurn: "finished",
-	session.Working:       "working",
-	session.Idle:          "idle",
-}
-
 // Sections groups agents by state, in the order they came in, which is by
 // urgency. A state this build has never heard of gets a group like any other,
-// placed by the rank its records carry and named as it is spelled (R5, R21).
+// placed by the rank its records carry (R5, R21).
 func Sections(agents []Agent) []Section {
 	var sections []Section
 	at := map[session.Kernel]int{}
@@ -139,13 +128,9 @@ func Sections(agents []Agent) []Section {
 		kernel := agent.Record.Kernel
 		i, seen := at[kernel]
 		if !seen {
-			title, known := titles[kernel]
-			if !known {
-				title = strings.ReplaceAll(string(kernel), "-", " ")
-			}
 			i = len(sections)
 			at[kernel] = i
-			sections = append(sections, Section{Title: title, Kernel: kernel})
+			sections = append(sections, Section{Kernel: kernel})
 		}
 		sections[i].Agents = append(sections[i].Agents, agent)
 	}

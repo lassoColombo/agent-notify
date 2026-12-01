@@ -145,3 +145,81 @@ func TestAWidthThatChangedIsAskedForAtOnce(t *testing.T) {
 		t.Errorf("the list asks for %d columns, the look was for %d, and it did not look again", l.desire().Width, narrowestList)
 	}
 }
+
+// TestAJumpKeyStagesItsAgentAtOnce, with no rest, and the rest of a move
+// before it stages nothing after (D-150).
+func TestAJumpKeyStagesItsAgentAtOnce(t *testing.T) {
+	w := world(true, theList, theStandIn, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"))
+	l := aList(w, placed("a", session.BlockedOnYou, socket, "%5"),
+		placed("b", session.Working, socket, "%6"), placed("c", session.Idle, socket, "%7"))
+	l.moveTo(1)
+	resting := l.moves
+	if look := l.key("3"); look == nil || l.selected != "%7" || l.staged != "%7" {
+		t.Fatalf("3 left the cursor on %q and %q staged, and was to stage %%7 at once", l.selected, l.staged)
+	}
+	l.Update(settledMsg(resting))
+	if l.staged != "%7" {
+		t.Errorf("the rest of the move before staged %q", l.staged)
+	}
+	if l.key("4"); l.selected != "%7" {
+		t.Errorf("4, with three agents, moved the cursor to %q", l.selected)
+	}
+}
+
+// TestTheGroupKeysGoToTheFirstOfAGroup, as vim's paragraphs do.
+func TestTheGroupKeysGoToTheFirstOfAGroup(t *testing.T) {
+	w := world(true, theList, theStandIn, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"), at("%8", "@1"))
+	l := aList(w, placed("a", session.BlockedOnYou, socket, "%5"), placed("b", session.Working, socket, "%6"),
+		placed("c", session.Working, socket, "%7"), placed("d", session.Idle, socket, "%8"))
+	for i, step := range []struct{ key, want string }{
+		{"}", "%6"}, {"}", "%8"}, {"}", "%8"}, {"{", "%6"}, {"j", "%7"}, {"{", "%6"}, {"{", "%5"}, {"{", "%5"},
+	} {
+		if l.key(step.key); l.selected != step.want {
+			t.Fatalf("step %d, %s, left the cursor on %q, and was to take it to %q", i, step.key, l.selected, step.want)
+		}
+	}
+}
+
+// TestTheKeysPageIsShownUntilTheNextKey, which does what it does besides,
+// and is asked for at its own size.
+func TestTheKeysPageIsShownUntilTheNextKey(t *testing.T) {
+	w := world(true, theList, theStandIn, at("%5", "@1"), at("%6", "@1"))
+	l := aList(w, placed("a", session.Working, socket, "%5"), placed("b", session.Idle, socket, "%6"))
+	l.key("?")
+	if desire := l.desire(); !l.help || desire.Width != HelpWidth() || desire.Height != HelpHeight() {
+		t.Fatalf("? shows the keys' page, and the list asks for %+v", desire)
+	}
+	l.key("j")
+	if l.help || l.index() != 1 {
+		t.Errorf("j left the page shown, %v, and the cursor at %d", l.help, l.index())
+	}
+	l.key("?")
+	l.key("?")
+	if l.help || l.index() != 1 {
+		t.Errorf("? twice left the page shown, %v, and the cursor at %d", l.help, l.index())
+	}
+}
+
+// TestSomebodyOnTheStageMakesTheListItsStrip: one line, as wide as the strip
+// asks, and the keys' page goes with the focus. Not with nobody on the tab,
+// nor with no agent to put on it (D-150).
+func TestSomebodyOnTheStageMakesTheListItsStrip(t *testing.T) {
+	onTheStage := world(true, at("%1", tab).as(roleList), theStandIn, at("%5", "@1"))
+	l := aList(onTheStage, placed("alpha", session.Working, socket, "%5"))
+	l.help, l.busy = true, true
+	l.looked(lookedMsg{world: onTheStage, desire: l.desire()})
+	desire := l.desire()
+	if !desire.Strip || desire.Height != 1 || desire.Width != StripWidth(l.sections, l.selected, l.glyphs) || l.help {
+		t.Errorf("with somebody on the stage the list asks for %+v, and its keys' page is %v", desire, l.help)
+	}
+
+	for name, other := range map[string]*list{
+		"the list has the focus": aList(world(true, theList, theStandIn, at("%5", "@1")), placed("alpha", session.Working, socket, "%5")),
+		"nobody is on the tab":   aList(world(false, at("%1", tab).as(roleList), theStandIn, at("%5", "@1")), placed("alpha", session.Working, socket, "%5")),
+		"there is no agent":      aList(onTheStage),
+	} {
+		if other.desire().Strip {
+			t.Errorf("%s, and the list asks to be its strip", name)
+		}
+	}
+}

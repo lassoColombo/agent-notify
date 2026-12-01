@@ -6498,6 +6498,101 @@ of this section is that it prevents re-litigating.
     `Alt Tab`. With extended keys Ghostty sends it as `CSI 27;4;9~`, which
     tmux calls `M-BTab`; the tab's test types those bytes.
 
+- **D-149** (2026-12-01) — **The cockpit's colours, keys, rest and tab name
+  are the user's to set.** *Adds* four keys to `integrations.tmux-cockpit.settings`
+  beside `tmux`, `glyphs` and `list_width`: `colors`, `keys`, `settle` and
+  `tab_name`. *Keeps* D-62: no timeout is added.
+  - **What passed §A14's test, that only the user can know the answer.** The
+    hues are their terminal's, as in the picker; the keys are their hands';
+    how long the cursor rests before an agent is swapped is how nervous they
+    want the list, which is taste, as `announce` was (D-62); and the tab's
+    window's name is in their status line.
+  - **What did not.** `lookEvery` (5s) is a safety net for what no hook
+    announces, and `drawEvery` (1s) the step of the ages: changing either
+    gives nothing and risks the list. The tmux timeout stays a constant
+    (D-62). `StuckAfter` is core's and shared with the picker: one of them
+    alone would answer differently about the same agent, so it is a core
+    setting or nothing. The corner the list floats in was D-146's choice, and
+    moving it is a decision of its own. The options and hooks the tab writes,
+    and `_agents`, are its interface with `tmux.conf` and its lock against a
+    second tab.
+  - **`colors` has the picker's slot names**, so a table written for one is
+    written for the other, and like the picker it offers only the slots it
+    paints, ten, and refuses the rest by name. `base01`, the list's ground,
+    is the one the picker has not. The stand-in's two lines and the pane
+    styles tmux paints (ground, border) take the same table: before this they
+    were written out apart, in escapes and constants.
+  - **`keys` is keyed on the action, as in the picker**: `down`, `up`,
+    `first`, `last`, `choose`, `go_to`, `close`. The names are bubbletea's,
+    which is what the list reads, not fzf's. A key given to two actions is
+    refused, and so is `f12`, which the hooks type to wake the list. The foot
+    shows each action's first key in force and leaves out one with none,
+    packed onto as many lines as it takes. The README's tmux bindings type `o`, `M-j` and
+    `M-k` into the list; a user who moves those changes the binding too,
+    which is said there.
+  - **`settle` is at least 30ms**, macOS's fastest key repeat: a shorter rest
+    swaps every agent a held `j` passes, which is what the rest is for.
+  - **A mistake is refused, not worked around**, with the key it is under, as
+    `list_width` already was: the picker's never-fail rule is for a pane that
+    would flash and vanish, and the cockpit's `open` is a `run-shell` whose
+    error tmux shows. It costs `close` and `restore` too, which read the same
+    settings for tmux's path.
+
+- **D-150** (2026-12-01) — **The cockpit's list is a stripe per state with a
+  key per agent, its keys are behind `?`, and it is one line while somebody
+  is on the stage.** *Amends* D-132: a state's header gives way to a stripe of
+  its colour, and the state is said by glyph and colour alone. *Withdraws*
+  D-145's line between two groups. *Takes up* D-143's rail (C), which it set
+  aside. *Changes* D-143's and D-149's foot. *Adds* four actions to D-149's
+  `keys`. *Keeps* D-146 and D-147.
+  - **Why.** The list was asked to be more graphic, more compact and quicker
+    to move about. Five ways were drawn as live mockups over a stage of 84 by
+    24, with eight agents and one in the background: (A) a stripe per state
+    instead of its header, (B) a key per agent to put it on the stage, the
+    keys behind `?`, (C) one line while somebody is on the stage, (D) two
+    columns of two-line tiles. Today's list was 20 by 22 there, the height of
+    the stage, and 14 of its lines were headers, blank lines and keys. A, B
+    and C were chosen together, 21 by 11 while choosing and one line while
+    typing. D took as many cells as A, read its order zig-zag, and left the
+    picker's column (D-133).
+  - **The stripe.** One cell down the left edge of a group's rows, of its
+    state's colour, with the glyph on the first row in the list's ground. No
+    line is left between two groups: where the colour changes is where one
+    ends, and a group that comes costs a line instead of three. The words of
+    the states go; the glyph and the colour are those of the pane's border
+    and of the picker's rows. The background has no stripe, since none of it
+    can be chosen, and no key; a dashed rule that says `in background` heads
+    it.
+  - **A key per agent.** `jump`, `1` to `9` by default, is one key per row,
+    in the list's order: the n-th key puts the n-th agent on the stage at
+    once, without the rest, and leaves the focus on the list to jump again.
+    Each row shows its key, the selected row's bright; a selected row with
+    none wears a pointer. The keys follow the order, so an agent that
+    changes state changes key; a key held by an agent would stay put, and the
+    column of keys would be out of order.
+  - **`{` and `}`** are `previous_group` and `next_group`, as vim's
+    paragraphs: the first agent of the next group, or of the cursor's own
+    and then of the one before.
+  - **The keys behind `?`**, `help`: the foot is one line, `? keys`, and `?`
+    shows each action's first key in force in place of the agents, until the
+    next key, which does what it does besides. With `help` left without a
+    key, the foot is D-149's.
+  - **One line while somebody is on the stage.** A mark per agent in its
+    state's colour (its glyph, or a dot for a state with none), the selected
+    agent's on that colour, and its name; nothing of the background. C was
+    set aside in D-143 because it resized the agent at every change of focus;
+    since D-146 the list floats and resizing it resizes nothing under it.
+    The size is the strip's whoever resized the list by hand, and is not
+    written down as given: `@agent-notify-list-strip` marks the list while
+    it is one line, and is not taken for a resize by hand, in either
+    direction [measured on 3.8].
+  - **How the list hears of the focus.** `window-pane-changed`, set on the
+    tab's window beside `window-layout-changed`, types the wake key with a
+    terminal on the tab: it runs on `select-pane`, `Alt Tab` included, and on
+    a click, and not on `select-window`, a resize or `break-pane -W`
+    [measured on 3.8]. `focus-events` stays unneeded. The strip comes a rest
+    after the focus moves, as every wake does.
+
 **The payload discussion of 2026-09-17 is now ratified**
  in D-10 through D-18.
 What is still marked [proposed] elsewhere — the field list of §A7.4, the event

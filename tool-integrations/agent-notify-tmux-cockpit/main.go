@@ -53,20 +53,20 @@ func fail(err error) int {
 
 // server is the tmux server a command given from a key or a shell is about:
 // the one $TMUX names, which tmux sets for `run-shell` too.
-func server() (Tmux, error) {
-	settings, err := Read()
+func server() (Tmux, Resolved, error) {
+	settings, err := Read(me)
 	if err != nil {
-		return Tmux{}, err
+		return Tmux{}, Resolved{}, err
 	}
 	socket, found := SocketOf(os.Getenv("TMUX"))
 	if !found {
-		return Tmux{}, errors.New("run this from inside tmux: $TMUX does not name a server")
+		return Tmux{}, Resolved{}, errors.New("run this from inside tmux: $TMUX does not name a server")
 	}
-	return Tmux{Binary: settings.Binary, Socket: socket}, nil
+	return Tmux{Binary: settings.Binary, Socket: socket}, settings, nil
 }
 
 func open(arguments []string) error {
-	tmux, err := server()
+	tmux, settings, err := server()
 	if err != nil {
 		return err
 	}
@@ -78,12 +78,12 @@ func open(arguments []string) error {
 	if len(arguments) > 0 {
 		client = arguments[0]
 	}
-	return Open(tmux, client, []string{executable, "list"})
+	return Open(tmux, client, settings.TabName, []string{executable, "list"})
 }
 
 // outside runs what is asked of the tab from outside it.
 func outside(act func(Tmux, *slog.Logger) error) error {
-	tmux, err := server()
+	tmux, _, err := server()
 	if err != nil {
 		return err
 	}

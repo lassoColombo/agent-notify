@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -27,12 +28,6 @@ const (
 	lookEvery = 5 * time.Second
 	// drawEvery is how often the ages in the rows move.
 	drawEvery = time.Second
-	// settle is how long the cursor rests on an agent before its pane is
-	// brought to the stage, so that going down a list of six does not swap,
-	// and resize, six agents; and how long a terminal rests on the tab
-	// before anything is, so that passing through it on the way to another
-	// window does not either.
-	settle = 120 * time.Millisecond
 )
 
 // The list's messages: a new view of the store, the two clocks, a terminal
@@ -55,6 +50,14 @@ type (
 type list struct {
 	tab    Tab
 	glyphs session.Palette
+	// name is the tab's, `tab_name`, which the list's pane takes as its title.
+	name string
+	// settle is how long the cursor rests on an agent before its pane is
+	// brought to the stage, so that going down a list of six does not swap,
+	// and resize, six agents; and how long a terminal rests on the tab
+	// before anything is, so that passing through it on the way to another
+	// window does not either. It is `settle` in the settings (D-149).
+	settle time.Duration
 
 	records  []session.Record
 	world    World
@@ -72,6 +75,9 @@ type list struct {
 	// moves counts the cursor's moves, so that only the last one's rest
 	// stages anything; arrivals, the same for a terminal coming to the tab.
 	moves, arrivals int
+	// help is the keys' page shown in place of the agents, until the next
+	// key (D-150).
+	help bool
 	// drawn is the stand-in as it was last drawn on the stage, so that it is
 	// drawn again only to say something else. Forgotten whenever it is seen
 	// away from the stage, where its size is another's.
@@ -86,7 +92,7 @@ type list struct {
 }
 
 func runList() error {
-	settings, err := Read()
+	settings, err := Read(me)
 	if err != nil {
 		return err
 	}
@@ -97,9 +103,13 @@ func runList() error {
 	logger := me.Logger()
 	tmux := Tmux{Binary: settings.Binary, Socket: socket}
 
+	settings.Colours.paint()
+	keymap = settings.Keymap
 	program := tea.NewProgram(&list{
 		tab:    Tab{Tmux: tmux, List: self, Logger: logger, ListWidth: settings.ListWidth, Focus: me.Focus},
 		glyphs: settings.Glyphs,
+		name:   settings.TabName,
+		settle: settings.Settle,
 	})
 
 	// `open` wrote the first two as it made the pane. Written again for a
@@ -109,10 +119,10 @@ func runList() error {
 	// is on the stage, so that Alt Tab shows where it went (D-147).
 	if _, err := tmux.run("set-option", "-p", "-t", self, roleOption, roleList, ";",
 		"set-option", "-w", "-t", self, tabOption, "1", ";",
-		"set-option", "-p", "-t", self, "window-style", "bg="+surface, ";",
-		"set-option", "-p", "-t", self, "window-active-style", "bg="+surface, ";",
-		"set-option", "-p", "-t", self, "pane-border-style", "fg="+muted, ";",
-		"set-option", "-p", "-t", self, "pane-active-border-style", "fg="+foam); err != nil {
+		"set-option", "-p", "-t", self, "window-style", "bg="+base01, ";",
+		"set-option", "-p", "-t", self, "window-active-style", "bg="+base01, ";",
+		"set-option", "-p", "-t", self, "pane-border-style", "fg="+base03, ";",
+		"set-option", "-p", "-t", self, "pane-active-border-style", "fg="+base0C); err != nil {
 		return err
 	}
 
@@ -193,31 +203,50 @@ func (l *list) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (l *list) woken() tea.Cmd {
 	l.arrivals++
 	arrivals := l.arrivals
-	return tea.Tick(settle, func(time.Time) tea.Msg { return arrivedMsg(arrivals) })
+	return tea.Tick(l.settle, func(time.Time) tea.Msg { return arrivedMsg(arrivals) })
 }
 
 // wake is wakeKey as the list reads it.
 const wake = "f12"
 
+// key is what a key asks for: wake is the hooks', and every other key is
+// the keymap's, whose rebind keeps them apart (D-149).
 func (l *list) key(key string) tea.Cmd {
-	switch key {
-	case wake:
+	if key == wake {
 		// typed by the tab's hooks, and by anybody who wants a look now
 		return l.woken()
-	case "j", "down", "ctrl+j", "ctrl+n", "alt+j", "alt+down":
+	}
+	action := keymap.action(key)
+	if !l.help {
+		return l.act(action, key)
+	}
+	// Any key takes the keys' page away, and the list asks for its own size
+	// again; the page's own key does nothing else, and every other does what
+	// it does besides.
+	l.help = false
+	if action == "help" {
+		return l.look()
+	}
+	return tea.Batch(l.look(), l.act(action, key))
+}
+
+// act is what an action does, `key` being the one that asked for it.
+func (l *list) act(action, key string) tea.Cmd {
+	switch action {
+	case "down":
 		return l.moveTo(l.index() + 1)
-	case "k", "up", "ctrl+k", "ctrl+p", "alt+k", "alt+up":
+	case "up":
 		return l.moveTo(l.index() - 1)
-	case "g", "home":
+	case "first":
 		return l.moveTo(0)
-	case "G", "end":
+	case "last":
 		return l.moveTo(len(l.agents) - 1)
-	case "enter":
+	case "choose":
 		// Onto the stage, with the list left open, where Alt Tab closes it;
 		// and what is selected is asked for now, rested or not.
 		l.staged = l.selected
 		return l.ask(l.tab.Enter)
-	case "o":
+	case "go_to":
 		// To where the agent lives, leaving the tab behind.
 		for _, agent := range l.agents {
 			if agent.Pane == l.selected {
@@ -225,10 +254,53 @@ func (l *list) key(key string) tea.Cmd {
 				return l.ask(func(Desire) (World, error) { return l.tab.GoTo(key) })
 			}
 		}
-	case "q", "ctrl+c":
+	case "jump":
+		// Onto the stage at once, without the rest, and the focus left here
+		// to jump again (D-150). A rest still running stages nothing.
+		if n := slices.Index(keymap.Jump, key); n < len(l.agents) {
+			l.selected = l.agents[n].Pane
+			l.moves++
+			l.stage(l.selected)
+			return l.look()
+		}
+	case "next_group":
+		if to := l.group(true); to >= 0 {
+			return l.moveTo(to)
+		}
+	case "previous_group":
+		if to := l.group(false); to >= 0 {
+			return l.moveTo(to)
+		}
+	case "help":
+		l.help = true
+		return l.look()
+	case "close":
 		return tea.Quit
 	}
 	return nil
+}
+
+// group is where the group keys take the cursor, as vim's paragraphs do:
+// forward, to the first agent of the next group; back, to the first of its
+// own, or of the one before when it is there already. -1 is nowhere to go.
+func (l *list) group(forward bool) int {
+	at, first, before := l.index(), 0, -1
+	for _, section := range l.sections {
+		next := first + len(section.Agents)
+		if at < next {
+			switch {
+			case forward && next < len(l.agents):
+				return next
+			case forward:
+				return -1
+			case at > first:
+				return first
+			}
+			return before
+		}
+		before, first = first, next
+	}
+	return -1
 }
 
 func (l *list) index() int {
@@ -256,7 +328,7 @@ func (l *list) pick(pane string) tea.Cmd {
 	l.selected = pane
 	l.moves++
 	moves := l.moves
-	return tea.Tick(settle, func(time.Time) tea.Msg { return settledMsg(moves) })
+	return tea.Tick(l.settle, func(time.Time) tea.Msg { return settledMsg(moves) })
 }
 
 // stage asks a pane onto the stage.
@@ -265,8 +337,25 @@ func (l *list) stage(pane string) { l.staged = pane }
 // desire is what the list asks of the tab now: the pane the cursor rested on,
 // and the size of what it shows.
 func (l *list) desire() Desire {
-	width := min(Width(l.sections, l.background, l.glyphs), l.tab.ListWidth)
-	return Desire{Staged: l.staged, Width: width, Height: Height(l.sections, l.background, width)}
+	desire := Desire{Staged: l.staged}
+	switch {
+	case l.strip():
+		desire.Strip = true
+		desire.Width, desire.Height = StripWidth(l.sections, l.selected, l.glyphs), 1
+	case l.help:
+		desire.Width, desire.Height = HelpWidth(), HelpHeight()
+	default:
+		desire.Width = min(Width(l.sections, l.background, l.glyphs), l.tab.ListWidth)
+		desire.Height = Height(l.sections, l.background, desire.Width)
+	}
+	return desire
+}
+
+// strip is whether the list is its strip: one line while somebody is on the
+// stage, which they are typing into rather than choosing (D-150). A list
+// with no agent has nothing to put on one, and says so as it is.
+func (l *list) strip() bool {
+	return len(l.agents) > 0 && l.world.StageFocused(l.tab.List)
 }
 
 // look is one look at the server, and whatever it takes to make the tab show
@@ -304,6 +393,8 @@ func (l *list) looked(msg lookedMsg) tea.Cmd {
 	} else {
 		l.world = msg.world
 		moved = tea.Batch(l.rebuild(), l.show())
+		// The keys' page is for the list, and goes with the focus.
+		l.help = l.help && !l.strip()
 	}
 	next, again := l.next, l.again
 	l.next, l.again = nil, false
@@ -393,10 +484,19 @@ func (l *list) nameOf(pane, otherwise string) string {
 }
 
 func (l *list) View() tea.View {
-	view := tea.NewView(Draw(l.sections, l.background, l.selected, l.glyphs, l.width, l.height, time.Now()))
+	var drawn string
+	switch {
+	case l.strip():
+		drawn = Strip(l.sections, l.selected, l.glyphs, l.width)
+	case l.help:
+		drawn = Help(l.width, l.height)
+	default:
+		drawn = Draw(l.sections, l.background, l.selected, l.glyphs, l.width, l.height, time.Now())
+	}
+	view := tea.NewView(drawn)
 	view.AltScreen = true
 	// The focus arriving here is somebody arriving at the tab.
 	view.ReportFocus = true
-	view.WindowTitle = tabName
+	view.WindowTitle = l.name
 	return view
 }

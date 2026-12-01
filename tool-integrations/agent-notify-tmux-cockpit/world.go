@@ -37,10 +37,11 @@ type Pane struct {
 	// WindowWidth, WindowHeight and WindowZoomed are its window's.
 	WindowWidth, WindowHeight int
 	WindowZoomed              bool
-	// On the list: the size it was given, and whether somebody has resized
-	// it by hand (D-147).
+	// On the list: the size it was given, whether somebody has resized it by
+	// hand (D-147), and whether it is its strip (D-150).
 	GivenWidth, GivenHeight int
 	ResizedByHand           bool
+	Strip                   bool
 	// Role is `list` or `stand-in` on the tab's own two panes.
 	Role string
 	// StandIn and HomeSession are set on a borrowed pane, and Renamed on one
@@ -71,9 +72,10 @@ var worldFormat = strings.Join([]string{
 	"#{window_width}", "#{window_height}", "#{window_zoomed_flag}",
 	"#{pane_floating_flag}", "#{pane_left}", "#{pane_top}",
 	"#{" + listWidthOption + "}", "#{" + listHeightOption + "}", "#{" + listResizedOption + "}",
+	"#{" + listStripOption + "}",
 }, separator)
 
-const worldFields = 26
+const worldFields = 27
 
 // Observe asks the server what it holds.
 func (t Tmux) Observe() (World, error) {
@@ -115,6 +117,7 @@ func ParseWorld(output string) (World, error) {
 			pane.GivenWidth, _ = strconv.Atoi(fields[23])
 			pane.GivenHeight, _ = strconv.Atoi(fields[24])
 			pane.ResizedByHand = fields[25] == "1"
+			pane.Strip = fields[26] == "1"
 		}
 		world.Server, _ = strconv.Atoi(fields[12])
 		index, _ := strconv.Atoi(fields[9])

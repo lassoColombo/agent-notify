@@ -126,7 +126,7 @@ func aScene(t *testing.T) scene {
 	must(t, tmux, "split-window", "-h", "-d", "-t", s.a, "sleep", "600")
 	s.b = must(t, tmux, "new-window", "-d", "-t", "home:", "-P", "-F", "#{pane_id}", "sleep", "600")
 	s.client, s.terminal = viewer(t, tmux, "home")
-	if err := Open(tmux, s.client, idle); err != nil {
+	if err := Open(tmux, s.client, "agents", idle); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	list, found := s.see(t).List()
@@ -192,7 +192,7 @@ func TestOpeningWhereUnattachedSessionsAreDestroyed(t *testing.T) {
 	client, _ := viewer(t, tmux, "home")
 	// After somebody is attached: set first, it destroys the only session.
 	must(t, tmux, "set-option", "-g", "destroy-unattached", "on")
-	if err := Open(tmux, client, idle); err != nil {
+	if err := Open(tmux, client, "agents", idle); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	if out, err := bare(tmux, "has-session", "-t", "="+tabSession); err != nil {
@@ -205,13 +205,13 @@ func TestOpeningWhereUnattachedSessionsAreDestroyed(t *testing.T) {
 func TestOpeningOnTheTabGoesBack(t *testing.T) {
 	s := aScene(t)
 	before := s.tabWindow(t)
-	if err := Open(s.tmux, s.client, idle); err != nil {
+	if err := Open(s.tmux, s.client, "agents", idle); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	if s.see(t).Visible(s.tab.List) {
 		t.Fatal("the key pressed on the tab did not leave it")
 	}
-	if err := Open(s.tmux, s.client, idle); err != nil {
+	if err := Open(s.tmux, s.client, "agents", idle); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	world := s.see(t)
@@ -374,6 +374,49 @@ func TestTheListIsFloatingInTheTopRightCorner(t *testing.T) {
 	s.show(t, Desire{Staged: s.a, Width: 30, Height: 8})
 	if got := s.shape(t, tab); got != zoomed {
 		t.Errorf("a hidden list was resized, and the tab is\n%s\nand was\n%s", got, zoomed)
+	}
+}
+
+// TestTheListIsItsStripWhileSomebodyIsOnTheStage: the focus moving either
+// way wakes the list, which is how it hears of it; it is then one line in
+// the corner, and after, the size it asks again, which nobody is taken to
+// have given it by hand (D-150).
+func TestTheListIsItsStripWhileSomebodyIsOnTheStage(t *testing.T) {
+	s := aScene(t)
+	place := func() string {
+		t.Helper()
+		return must(t, s.tmux, "display-message", "-p", "-t", s.tab.List,
+			"#{pane_floating_flag} #{pane_left},#{pane_top} #{pane_width}x#{pane_height}")
+	}
+	// with its history: in a strip of one line, what was typed scrolls out
+	typed := func() int {
+		t.Helper()
+		return strings.Count(must(t, s.tmux, "capture-pane", "-p", "-J", "-S", "-", "-t", s.tab.List), "^[[24~")
+	}
+	s.show(t, Desire{Staged: s.a, Width: 24, Height: 8})
+	before := typed()
+
+	must(t, s.tmux, "select-pane", "-t", s.a)
+	if got := typed(); got != before+1 {
+		t.Errorf("the focus went to the stage and the list was woken %d times", got-before)
+	}
+	s.show(t, Desire{Staged: s.a, Width: 17, Height: 1, Strip: true})
+	if got := place(); got != "1 142,1 17x1" {
+		t.Errorf("the list asked to be its strip, 17 by 1, and is %s", got)
+	}
+
+	// counted afresh: the strip rewrapped what was typed before
+	before = typed()
+	must(t, s.tmux, "select-pane", "-t", s.tab.List)
+	if got := typed(); got != before+1 {
+		t.Errorf("the focus came back to the list and the list was woken %d times", got-before)
+	}
+	s.show(t, Desire{Staged: s.a, Width: 24, Height: 8})
+	if got := place(); got != "1 135,1 24x8" {
+		t.Errorf("back from its strip, the list asked for 24 by 8 and is %s", got)
+	}
+	if list := s.see(t).Panes[s.tab.List]; list.ResizedByHand || list.Strip {
+		t.Errorf("back from its strip, the list reads %+v", list)
 	}
 }
 
@@ -570,7 +613,7 @@ func TestATerminalComingToItsWindowFindsTheAgentThere(t *testing.T) {
 	// as it runs it
 	stale := s.see(t)
 	stale.Panes[agent] = unseen(stale.Panes[agent])
-	if step, more := Next(stale, s.tab.List, agent, 0, 0); !more {
+	if step, more := Next(stale, s.tab.List, agent, 0, 0, false); !more {
 		t.Fatal("nothing was planned on the old read")
 	} else {
 		s.tab.do(step)
@@ -883,5 +926,17 @@ func TestASessionThatClosesTakesNoAgentFromAnother(t *testing.T) {
 	}
 	if got := world.Where(other); got != "work:0" {
 		t.Errorf("the agent went back to %q, and lives in work:0", got)
+	}
+}
+
+// TestTheTabTakesItsName from `tab_name`, which the status line shows (D-149).
+func TestTheTabTakesItsName(t *testing.T) {
+	tmux := aServer(t)
+	client, _ := viewer(t, tmux, "home")
+	if err := Open(tmux, client, "cockpit", idle); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if got := must(t, tmux, "display-message", "-p", "-t", "="+tabSession+":", "#{window_name}"); got != "cockpit" {
+		t.Errorf("the tab's window is called %q", got)
 	}
 }

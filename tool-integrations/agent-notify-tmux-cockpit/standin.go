@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/lassoColombo/agent-notify/session"
@@ -39,13 +40,20 @@ func Frame(showing Showing, width, height int) string {
 			break
 		}
 		line = ansi.Truncate(session.CleanLine(line), width, "…")
-		colour := "\x1b[38;2;140;136;166m" // subtle
+		colour := foreground(base04) // subtle
 		if i == 0 {
-			colour = "\x1b[38;2;224;222;244m" // text
+			colour = foreground(base05) // text
 		}
 		column := max(0, (width-ansi.StringWidth(line))/2)
 		fmt.Fprintf(&frame, "\x1b[%d;%dH%s%s\x1b[0m", top+i+1, column+1, colour, line)
 	}
 	frame.WriteString("\x1b[?2026l")
 	return frame.String()
+}
+
+// foreground is the escape that writes in a `#rrggbb` hue, the list's own, so
+// that the stand-in is in the user's palette too (D-149).
+func foreground(hue string) string {
+	r, g, b, _ := lipgloss.Color(hue).RGBA()
+	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", r>>8, g>>8, b>>8)
 }
