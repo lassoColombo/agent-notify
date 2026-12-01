@@ -5,56 +5,60 @@ A tab of tmux given over to your agents. It has two panes:
 - **The list, floating in the top right corner:** every agent running in a
   pane of this tmux server, grouped by what it wants from you (needs you,
   broke, finished, working, idle), one line each: the key that puts it on
-  the stage, its name, and how long it has been in that state. A group is a
-  stripe of its state's colour down the left edge of its rows, wearing the
-  state's glyph on the first of them.
+  the stage, its name, and how long it has been in that state. A group
+  starts with its state's glyph, in the state's colour, and runs down a
+  thread of that colour, dimmed, to its last row.
   The wait is bold for an agent waiting on you, and turns gold for one that
   has been working for more than fifteen minutes, which is more often stuck
   than busy. Under them, under a rule that says **in background**: the
   sessions running outside every tmux server, each with its state's glyph,
-  no stripe and no key, its name dimmed, and its wait. These are shown, not
+  no key, its name dimmed, and its wait. These are shown, not
   selected, because there is no pane to borrow (see below).
 - **The stage, the whole tab under it:** the selected agent's own pane. Not a
   copy of it: the pane itself, borrowed from the window it lives in for as
   long as the tab is on screen.
 
 ```
- Do you want to proceed?                    ┌────────────────────┐
- ❯ 1. Yes                                   │▲ 1 alpha         2s│
-   2. No                                    │↻ 2 beta         31s│
-                                            │  3 gamma        24m│
-                                            │ ? keys             │
-                                            └────────────────────┘
+ Do you want to proceed?                    ┌──────────────────────┐
+ ❯ 1. Yes                                   │ ▲ 1 alpha         2s │
+   2. No                                    │ ↻ 2 beta         31s │
+                                            │ ╰ 3 gamma        24m │
+                                            │ ? keys               │
+                                            └──────────────────────┘
 ```
 
 While you are on the stage, typing into the agent, the list is one line: a
-glyph per agent in its state's colour, the selected one's on that colour,
-and its name.
+glyph per agent, a cell apart, and the selected agent's name. The selected
+agent's glyph is in its state's colour, and so is any that needs you; the
+others are their colour dimmed.
 
 ```
- Do you want to proceed?                              ┌────────────┐
- ❯ 1. Yes                                             │ ▲↻↻  alpha │
-   2. No                                              └────────────┘
+ Do you want to proceed?                              ┌──────────────────┐
+ ❯ 1. Yes                                             │ ▲  ↻  ↻  alpha   │
+   2. No                                              └──────────────────┘
 ```
 
 That is all the list says, on purpose (D-132). Where an agent lives is what
 `o` is for, what it said is on the stage, and its model, spend and history
 are in the picker.
 
-The list is a panel of its own (D-143), floating over the stage (D-146). It
-sits on Rosé Pine's surface, with each group's stripe in its state's colour
-and the key for the rest on a band at its foot. Every one of those colours is
-yours to change (see Configuration). It is as big as what it
+The list is a panel of its own (D-143), floating over the stage (D-146), in
+the ground and the border every pane of yours has (D-152): your
+`window-active-style` while the focus is on it, your `window-style` while it
+is on the stage, and your pane borders. A cell of margin keeps its lines off
+the border. The selected row is the one thing on overlay; the key for the
+rest sits at its foot, on the list's ground. Every colour it paints is yours
+to change (see Configuration). It is as big as what it
 shows, so that it covers no more of the agent than it has to: as wide as its
 widest line, up to `list_width` and half the tab, and as tall as its lines,
 up to the tab. It grows when an agent or a longer name comes and shrinks when
-it goes. No line is left between two groups: a group ends where its stripe's
-colour does (D-150).
+it goes. No line is left between two groups: a group ends where its thread
+does (D-150, D-152).
 
 Its place is the corner. Move it by hand and it is put back at its next
 look, and so it is when the terminal grows, which leaves a floating pane
-where it was. Its border is foam while the focus is on it and muted while it
-is on the stage. `Alt Shift Tab` hides it and shows it again (D-148).
+where it was. Its border is the one every pane of yours has, from your
+`pane-border-style` and `pane-active-border-style`. `Alt Shift Tab` hides it and shows it again (D-148).
 
 Its size is yours once you resize it, with the mouse or with a key (D-147):
 from then on it keeps the size you left it, in the corner, whatever it
@@ -273,7 +277,7 @@ Under `integrations.tmux-cockpit` in `~/.config/agent-notify/config.yaml`
 | Key | Default | What it does |
 | --- | --- | --- |
 | `settings.tmux` | `tmux` on PATH | where tmux is, when this process's PATH does not say (D-101) |
-| `settings.glyphs` | agent-notify-tmux's | what each state's stripe wears, and its mark on one line, keyed on `kernel` |
+| `settings.glyphs` | agent-notify-tmux's | what each state's group starts with, and its mark on one line, keyed on `kernel` |
 | `settings.list_width` | `48` | the widest the list makes itself, in columns: it is as wide as its widest line, from 20 columns up to this, and never more than half the tab; a size you set by hand is yours, whatever this says |
 | `settings.tab_name` | `agents` | the tab's window's name, which your status line shows; a tab already open keeps the old one until it is closed |
 | `settings.settle` | `120ms` | how long the cursor rests on an agent before its pane comes onto the stage, and a terminal on the tab before anything does; 30ms at least, since a shorter rest swaps every agent a held key passes |
@@ -294,19 +298,21 @@ integrations:
 ```
 
 The colours have the picker's slot names, so a table written for one is
-written for the other; a slot the list does not paint (`base0A`, `base0B`,
-`base0D`) is refused by name, as the picker refuses one it does not.
+written for the other; a slot the list does not paint (`base0B`, say) is
+refused by name, as the picker refuses one it does not.
 
 | Slot | Default | Is |
 | --- | --- | --- |
-| `base01` | `#1f1d2e` | the list's ground, a glyph on its stripe |
-| `base02` | `#26233a` | the selected row, the keys' band |
-| `base03` | `#6e6a86` | the jump keys, the background's rule, what a key does, the border without the focus |
-| `base04` | `#8c88a6` | waits, idle, background names, the keys, the stand-in's second line |
+| `base01` | `#1f1d2e` | what a state's colour is dimmed toward, for a group's thread and the quieter marks on one line |
+| `base02` | `#26233a` | the selected row |
+| `base03` | `#6e6a86` | the background's rule |
+| `base04` | `#8c88a6` | waits, idle, background names, what a key does, the stand-in's second line |
 | `base05` | `#e0def4` | names, a wait on you, the stand-in's first line |
-| `base08` | `#eb6f92` | needs you: its stripe, its mark on one line |
+| `base08` | `#eb6f92` | needs you: its glyph and thread, its mark on one line |
 | `base09` | `#f6c177` | broke, and a turn gone on too long |
-| `base0C` | `#9ccfd8` | finished a turn, the border with the focus |
+| `base0A` | `#ebbcba` | the key at the foot |
+| `base0C` | `#9ccfd8` | finished a turn |
+| `base0D` | `#c4a7e7` | the jump keys, the keys on the keys' page |
 | `base13` | `#fff0ee` | the selected row's key |
 | `base14` | `#609fbb` | working |
 

@@ -6593,6 +6593,82 @@ of this section is that it prevents re-litigating.
     [measured on 3.8]. `focus-events` stays unneeded. The strip comes a rest
     after the focus moves, as every wake does.
 
+- **D-151** (2026-12-01) — **A state's band in the cockpit is its colour
+  dimmed toward the ground, under a glyph in the colour itself, and a glyph
+  has a cell to spill into; and the list spends iris and rose besides the
+  states' hues.** *Amends* D-150's stripe, which was the full colour under a
+  glyph in the list's ground, and its strip, whose selected mark was drawn
+  the same way. *Withdraws* D-147's border: the list's is the user's own.
+  *Adds* `base0A` and `base0D` to D-149's `colors`.
+  - **Why.** Seen in use, the full colour behind a dark glyph was the
+    loudest thing on the screen, and the glyph was hard to read on it:
+    Rosé Pine tells things apart by hue, not by brightness. And a Nerd Font
+    glyph, counted as one cell, is drawn wider [seen in Ghostty]: on a band
+    of one cell, half of it fell off the band.
+  - **The band** is the state's colour a quarter of the way from surface
+    toward it, as D-143's headers were at a sixth, with the glyph in the
+    colour itself: two cells, the glyph and the cell it spills into, then
+    the key, so a row is as wide as before. On the strip each mark has a cell
+    after it, and the selected one's two cells are on that band; its name is
+    no longer bold.
+  - **Iris and rose, in their usual parts.** Apart from the states the list
+    was the neutral ramp alone, and read as one grey; Rosé Pine tells things
+    apart by distributing its hues. Iris, which carries what does something,
+    is the jump keys and the keys on the keys' page; rose, the protagonist,
+    is what is in front: the key at the foot, and the selected agent's name
+    on the strip. What a key does is subtle rather than muted, which is the
+    palette's floor for text.
+  - **The border is the user's own.** D-147 painted it foam with the focus
+    and muted without, and a rose border was tried; both read as a panel
+    unlike every other pane, and the user's own `pane-border-style`,
+    `pane-active-border-style` and `pane-border-format` already say where
+    the focus is. The list no longer sets them.
+
+- **D-152** (2026-12-01) — **The cockpit's list is a thread per group, a
+  margin of a cell, the selected row the one thing on overlay, and the
+  ground of every pane of the user's.** *Amends* D-151's band, which becomes
+  a thread. *Amends* D-150's foot, which leaves its band, and its selected
+  name, no longer bold. *Withdraws* D-143's panel on surface: the list's
+  ground is the user's `window-style` and `window-active-style`.
+  - **Why.** Seen in use after D-151, the list still read as busy: the
+    selected row and the foot were both on overlay and read as two
+    selections; the selected name, bold and bright, outweighed the rest; the
+    band was a dark block repeated down every row of a group; and the lines
+    touched the border. Four changes were drawn as live mockups in the
+    user's own border and title, (A) the foot off its band and the name not
+    bold, (B) a thread for the band, (C) a cell of margin, (D) the user's
+    pane ground; all four were chosen together.
+  - **The thread.** The group's first row wears the state's glyph in its
+    colour, with the cell after it to spill into; the others a `│` of the
+    colour halfway toward surface, the last a `╰`. A group of one is its
+    glyph. Colour is left where it says something: the glyph and thread the
+    state, the iris keys what to press, overlay where the cursor is.
+  - **The margin** is a cell at either end of every line, the rule and the
+    foot included, and is on overlay on the selected row, which so runs
+    from border to border. The list is two columns wider than before.
+  - **The ground is the user's.** The list sets neither `window-style` nor
+    `window-active-style`: like every pane of theirs it is on base while the
+    focus is on it and on surface while it is on the stage, which says where
+    the focus is the way any pane does. D-143 painted surface to set the
+    list off from the stage; the border and the stage's own ground, surface
+    without the focus, do that now.
+
+- **D-153** (2026-12-01) — **On the cockpit's one line, the marks are a cell
+  apart, the selected one and any that needs you in full colour, the others
+  dimmed, and the name is text.** *Amends* D-151's strip: the band under the
+  selected mark, and the name in rose.
+  - **Why.** Seen in use, two Nerd Font glyphs, each drawn over the cell
+    after it, touched and read as one; the band under the selected one was
+    covered by its own glyph and said nothing; and the name in rose was the
+    loudest thing on a line meant to stay out of the way.
+  - **The marks** are a glyph, the cell it spills into and a cell before
+    the next. Which one is on the stage is said by brightness among the
+    marks alone: it is in its state's colour and the others are that colour
+    halfway to surface, as a group's thread is (D-152); except one that
+    needs you, which stays in full colour so that it is seen while you type.
+    The name says which agent it is.
+  - **The name** is text, as in the list, a cell of margin after it.
+
 **The payload discussion of 2026-09-17 is now ratified**
  in D-10 through D-18.
 What is still marked [proposed] elsewhere — the field list of §A7.4, the event

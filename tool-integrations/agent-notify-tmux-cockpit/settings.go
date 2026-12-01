@@ -51,10 +51,10 @@ type Settings struct {
 	Keymap Keymap `yaml:"keys"`
 }
 
-// Colours is `integrations.tmux-cockpit.settings.colors`: the ten hues the
-// list paints with, by base24 slot, the slot names the picker's. A slot is
-// the user's and where it is spent is draw.go's. There are ten because ten
-// are painted: a slot nothing here spends is refused by name, as in the
+// Colours is `integrations.tmux-cockpit.settings.colors`: the twelve hues
+// the list paints with, by base24 slot, the slot names the picker's. A slot
+// is the user's and where it is spent is draw.go's. There are twelve because
+// twelve are painted: a slot nothing here spends is refused by name, as in the
 // picker, rather than taken and ignored.
 type Colours struct {
 	Base01 string `yaml:"base01"`
@@ -64,7 +64,9 @@ type Colours struct {
 	Base05 string `yaml:"base05"`
 	Base08 string `yaml:"base08"`
 	Base09 string `yaml:"base09"`
+	Base0A string `yaml:"base0A"`
 	Base0C string `yaml:"base0C"`
+	Base0D string `yaml:"base0D"`
 	Base13 string `yaml:"base13"`
 	Base14 string `yaml:"base14"`
 }
@@ -88,7 +90,9 @@ func (c Colours) slots() []slot {
 		{"base05", c.Base05, &base05},
 		{"base08", c.Base08, &base08},
 		{"base09", c.Base09, &base09},
+		{"base0A", c.Base0A, &base0A},
 		{"base0C", c.Base0C, &base0C},
+		{"base0D", c.Base0D, &base0D},
 		{"base13", c.Base13, &base13},
 		{"base14", c.Base14, &base14},
 	}

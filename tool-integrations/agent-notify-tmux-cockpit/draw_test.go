@@ -56,7 +56,7 @@ func TestTheBackgroundIsDrawnBelowAndNeverSelected(t *testing.T) {
 		t.Errorf("the background is not a group of its own below the agents:\n%s", got)
 	}
 	glyph := testGlyphs.For(session.Record{Kernel: session.BlockedOnYou, Rank: session.BlockedOnYou.Rank()})
-	if !strings.Contains(got, "\n"+glyph+"   away") {
+	if !strings.Contains(got, "\n "+glyph+"   away") {
 		t.Errorf("a background row does not say its state and its name, with no key:\n%s", got)
 	}
 
@@ -77,13 +77,13 @@ func TestARowIsItsNameAndItsWait(t *testing.T) {
 	got := drawn([]session.Record{record}, world(true, theList, at("%5", "@1")), "%5", 40, 20)
 	lines := strings.Split(got, "\n")
 	glyph := testGlyphs.For(session.Record{Kernel: session.BlockedOnYou, Rank: session.BlockedOnYou.Rank()})
-	if !strings.HasPrefix(lines[0], glyph+" 1 alpha") || !strings.HasSuffix(lines[0], " 1m") || !strings.Contains(lines[len(lines)-1], "? keys") {
+	if !strings.HasPrefix(lines[0], " "+glyph+" 1 alpha") || !strings.HasSuffix(lines[0], " 1m ") || !strings.Contains(lines[len(lines)-1], "? keys") {
 		t.Errorf("not one line for the agent, its glyph and its key before its name, and the keys under it:\n%s", got)
 	}
 	idle := placed("beta", session.Idle, socket, "%6")
 	first := strings.Split(drawn([]session.Record{idle}, world(true, theList, at("%6", "@1")), "%6", 40, 20), "\n")[0]
-	if !strings.HasPrefix(first, "  1 beta") {
-		t.Errorf("a row of a state with no glyph reads %q, and is to keep the stripe's column", first)
+	if !strings.HasPrefix(first, "   1 beta") {
+		t.Errorf("a row of a state with no glyph reads %q, and is to keep the glyphs' column", first)
 	}
 	for _, gone := range []string{"home:1", "agent-notify", "permission", " 1\n"} {
 		if strings.Contains(got, gone) {
@@ -177,39 +177,47 @@ func TestTheStandInSaysWhatItWasTold(t *testing.T) {
 	}
 }
 
-// TestAGroupIsItsStripe: no line between two agents nor between two groups,
-// and a group's glyph on its first row alone (D-150).
-func TestAGroupIsItsStripe(t *testing.T) {
+// TestAGroupIsItsThread: no line between two agents nor between two groups,
+// a group's glyph on its first row, and a thread down the others that ends
+// on its last (D-150, D-152).
+func TestAGroupIsItsThread(t *testing.T) {
 	records := []session.Record{
 		placed("alpha", session.Working, socket, "%5"),
 		placed("beta", session.Working, socket, "%6"),
+		placed("delta", session.Working, socket, "%8"),
 		placed("gamma", session.Idle, socket, "%7"),
 	}
-	w := world(true, theList, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"))
+	w := world(true, theList, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"), at("%8", "@1"))
 	lines := strings.Split(drawn(records, w, "%5", 40, 40), "\n")
 	glyph := testGlyphs.For(session.Record{Kernel: session.Working, Rank: session.Working.Rank()})
-	want := []string{glyph + " 1 ", "  2 ", "  3 gamma"}
+	want := []string{" " + glyph + " 1 ", " │ 2 ", " ╰ 3 ", "   4 gamma"}
 	for i, start := range want {
 		if !strings.HasPrefix(lines[i], start) {
 			t.Errorf("line %d is %q, and was to start %q:\n%s", i, lines[i], start, strings.Join(lines, "\n"))
 		}
 	}
-	if !strings.Contains(lines[0]+lines[1], "alpha") || !strings.Contains(lines[0]+lines[1], "beta") {
-		t.Errorf("the working group is not its first two rows:\n%s", strings.Join(lines, "\n"))
+	if first := strings.Join(lines[:3], ""); !strings.Contains(first, "alpha") || !strings.Contains(first, "beta") || !strings.Contains(first, "delta") {
+		t.Errorf("the working group is not its first three rows:\n%s", strings.Join(lines, "\n"))
 	}
 }
 
-// TestTheStripeIsTheStatesColour, under its glyph, and the keys at the foot
-// are a band across the list.
-func TestTheStripeIsTheStatesColour(t *testing.T) {
-	records := []session.Record{placed("alpha", session.BlockedOnYou, socket, "%5")}
-	sections := Sections(Agents(records, socket, world(true, theList, at("%5", "@1")), "%1"))
-	lines := strings.Split(Draw(sections, nil, "%5", testGlyphs, 40, 10, testNow), "\n")
-	if !strings.Contains(lines[0], "48;2;235;111;146") {
-		t.Errorf("a row that needs you is not on a stripe of love: %q", lines[0])
+// TestTheThreadIsTheStatesColour: the glyph in the colour itself, the thread
+// in it dimmed, the selected row on overlay from edge to edge, and nothing
+// else on it, the keys at the foot included (D-152).
+func TestTheThreadIsTheStatesColour(t *testing.T) {
+	records := []session.Record{placed("alpha", session.BlockedOnYou, socket, "%5"), placed("beta", session.BlockedOnYou, socket, "%6")}
+	sections := Sections(Agents(records, socket, world(true, theList, at("%5", "@1"), at("%6", "@1")), "%1"))
+	lines := strings.Split(Draw(sections, nil, "%5", testGlyphs, 40, 3, testNow), "\n")
+	overlay := "48;2;38;35;58m"
+	if !strings.HasPrefix(lines[0], "\x1b["+overlay+" ") || !strings.Contains(lines[0], "38;2;235;111;146;"+overlay) ||
+		!strings.HasSuffix(lines[0], "\x1b["+overlay+" \x1b[m") {
+		t.Errorf("the selected row is not a glyph of love on overlay, margins included: %q", lines[0])
 	}
-	if last := lines[len(lines)-1]; ansi.StringWidth(last) != 40 || !strings.Contains(last, "48;2;") {
-		t.Errorf("%q is not a band across a list of 40", last)
+	if !strings.Contains(lines[1], "38;2;133;70;96m╰") || strings.Contains(lines[1], "48;2;") {
+		t.Errorf("the second row of the group is not a thread of love, dimmed: %q", lines[1])
+	}
+	if last := lines[len(lines)-1]; ansi.StringWidth(last) != 40 || strings.Contains(last, "48;2;") {
+		t.Errorf("%q is not the keys on the list's ground, across a list of 40", last)
 	}
 }
 
@@ -247,8 +255,8 @@ func TestTheListIsAsWideAsItsWidestLine(t *testing.T) {
 	}{
 		{"nothing", nil, lipgloss.Width(empty)},
 		{"a short name", short, narrowestList},
-		{"a long name", long, 4 + len("a-rather-long-agent-name") + 1 + widestWait},
-		{"a long name in the background", away, 4 + len("an-even-longer-background-name") + 1 + widestWait},
+		{"a long name", long, 6 + len("a-rather-long-agent-name") + 1 + widestWait},
+		{"a long name in the background", away, 6 + len("an-even-longer-background-name") + 1 + widestWait},
 	} {
 		sections := Sections(Agents(one.records, socket, w, "%1"))
 		got := Width(sections, Background(one.records), testGlyphs)
@@ -261,8 +269,10 @@ func TestTheListIsAsWideAsItsWidestLine(t *testing.T) {
 	}
 }
 
-// TestTheStripIsAMarkPerAgentAndTheSelectedName, on one line as wide as it
-// asks, the background left off (D-150).
+// TestTheStripIsAMarkPerAgentAndTheSelectedName, each mark with a cell to
+// spill into and one more before the next, on one line as wide as it asks,
+// the background left off; the selected mark and any that needs you in the
+// state's colour, the others dimmed (D-150, D-153).
 func TestTheStripIsAMarkPerAgentAndTheSelectedName(t *testing.T) {
 	records := []session.Record{
 		placed("alpha", session.BlockedOnYou, socket, "%5"),
@@ -277,12 +287,21 @@ func TestTheStripIsAMarkPerAgentAndTheSelectedName(t *testing.T) {
 	}
 	width := StripWidth(sections, "%6", testGlyphs)
 	got := Strip(sections, "%6", testGlyphs, width)
-	if plain := ansi.Strip(got); plain != " "+mark(session.BlockedOnYou)+mark(session.Working)+"·  beta" ||
+	if plain := ansi.Strip(got); plain != " "+mark(session.BlockedOnYou)+"  "+mark(session.Working)+"  ·  beta" ||
 		ansi.StringWidth(got) != width-1 || strings.Contains(got, "\n") {
 		t.Errorf("the strip is %q in %d columns", plain, width)
 	}
-	if narrow := ansi.Strip(Strip(sections, "%6", testGlyphs, 6)); narrow != " "+mark(session.BlockedOnYou)+mark(session.Working)+"·" {
+	if narrow := ansi.Strip(Strip(sections, "%6", testGlyphs, 6)); narrow != " "+mark(session.BlockedOnYou)+"  "+mark(session.Working)+" " {
 		t.Errorf("in 6 columns the strip is %q, and was to leave the name out", narrow)
+	}
+	for what, hue := range map[string]string{
+		"the agent that needs you": "38;2;235;111;146m",
+		"the selected agent":       "38;2;96;159;187m",
+		"the idle one, dimmed":     "38;2;85;82;106m",
+	} {
+		if !strings.Contains(got, hue) {
+			t.Errorf("%s is not in %s: %q", what, hue, got)
+		}
 	}
 }
 

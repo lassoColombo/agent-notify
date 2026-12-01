@@ -112,17 +112,12 @@ func runList() error {
 		settle: settings.Settle,
 	})
 
-	// `open` wrote the first two as it made the pane. Written again for a
-	// list somebody started by hand, in a window that then becomes the tab.
-	// And the list's pane wears the list's ground, focused or not (D-143),
-	// in a border that is foam while the focus is on it and muted while it
-	// is on the stage, so that Alt Tab shows where it went (D-147).
+	// `open` wrote these as it made the pane. Written again for a list
+	// somebody started by hand, in a window that then becomes the tab.
+	// The list's pane wears the ground and the border every pane of yours
+	// has, which say where the focus is as they do anywhere (D-151, D-152).
 	if _, err := tmux.run("set-option", "-p", "-t", self, roleOption, roleList, ";",
-		"set-option", "-w", "-t", self, tabOption, "1", ";",
-		"set-option", "-p", "-t", self, "window-style", "bg="+base01, ";",
-		"set-option", "-p", "-t", self, "window-active-style", "bg="+base01, ";",
-		"set-option", "-p", "-t", self, "pane-border-style", "fg="+base03, ";",
-		"set-option", "-p", "-t", self, "pane-active-border-style", "fg="+base0C); err != nil {
+		"set-option", "-w", "-t", self, tabOption, "1"); err != nil {
 		return err
 	}
 

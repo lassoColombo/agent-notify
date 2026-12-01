@@ -113,7 +113,7 @@ func TestAMistakeIsRefusedByName(t *testing.T) {
 		{"a duration with no unit", "settle: 200", "settings.settle"},
 		{"a rest no key repeat outlasts", "settle: 10ms", "settings.settle"},
 		{"a colour by name", "colors: { base08: red }", "base08"},
-		{"a slot the list does not paint", `colors: { base0A: "#000000" }`, "base0A"},
+		{"a slot the list does not paint", `colors: { base0B: "#000000" }`, "base0B"},
 		{"an action that is not one", "keys: { stage: s }", "stage"},
 		{"one key for two actions", "keys: { go_to: q }", "q is asked to be both"},
 		{"the key the hooks type", "keys: { first: f12 }", "f12"},
@@ -138,8 +138,8 @@ func TestAHueIsSpentEverywhereItIsUsed(t *testing.T) {
 	}
 	records := []session.Record{placed("alpha", session.BlockedOnYou, socket, "%5")}
 	sections := Sections(Agents(records, socket, world(true, theList, at("%5", "@1")), "%1"))
-	if got := Draw(sections, nil, "%5", testGlyphs, 40, 10, testNow); !strings.Contains(got, "48;2;7;8;9") {
-		t.Errorf("a row that needs you is not on a stripe of the new base08:\n%q", got)
+	if got := Draw(sections, nil, "%5", testGlyphs, 40, 10, testNow); !strings.Contains(got, "38;2;7;8;9") {
+		t.Errorf("a row that needs you does not wear the new base08:\n%q", got)
 	}
 	if got := Frame(Showing{Lines: []string{"first", "second"}}, 40, 10); !strings.Contains(got, "\x1b[38;2;10;11;12m") {
 		t.Errorf("the stand-in's second line is not in the new base04:\n%q", got)
