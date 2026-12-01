@@ -28,6 +28,19 @@ type Pane struct {
 	// Dead is a pane whose program exited and which `remain-on-exit` kept.
 	Dead          bool
 	Width, Height int
+	// Floating is a pane over its window's layout rather than in it, and Left
+	// and Top are where it is, inside its border. tmux reports a floating
+	// pane as tiled while its window is zoomed, which hides it [measured on
+	// 3.8].
+	Floating  bool
+	Left, Top int
+	// WindowWidth, WindowHeight and WindowZoomed are its window's.
+	WindowWidth, WindowHeight int
+	WindowZoomed              bool
+	// On the list: the size it was given, and whether somebody has resized
+	// it by hand (D-147).
+	GivenWidth, GivenHeight int
+	ResizedByHand           bool
 	// Role is `list` or `stand-in` on the tab's own two panes.
 	Role string
 	// StandIn and HomeSession are set on a borrowed pane, and Renamed on one
@@ -55,9 +68,12 @@ var worldFormat = strings.Join([]string{
 	"#{" + roleOption + "}", "#{" + standInOption + "}", "#{" + homeSessionOption + "}",
 	"#{session_id}", "#{session_name}", "#{window_index}", "#{window_active}", "#{session_attached}",
 	"#{pid}", "#{pane_width}", "#{pane_height}", "#{automatic-rename}", "#{" + renamedOption + "}",
+	"#{window_width}", "#{window_height}", "#{window_zoomed_flag}",
+	"#{pane_floating_flag}", "#{pane_left}", "#{pane_top}",
+	"#{" + listWidthOption + "}", "#{" + listHeightOption + "}", "#{" + listResizedOption + "}",
 }, separator)
 
-const worldFields = 17
+const worldFields = 26
 
 // Observe asks the server what it holds.
 func (t Tmux) Observe() (World, error) {
@@ -90,6 +106,15 @@ func ParseWorld(output string) (World, error) {
 			}
 			pane.Width, _ = strconv.Atoi(fields[13])
 			pane.Height, _ = strconv.Atoi(fields[14])
+			pane.WindowWidth, _ = strconv.Atoi(fields[17])
+			pane.WindowHeight, _ = strconv.Atoi(fields[18])
+			pane.WindowZoomed = fields[19] == "1"
+			pane.Floating = fields[20] == "1"
+			pane.Left, _ = strconv.Atoi(fields[21])
+			pane.Top, _ = strconv.Atoi(fields[22])
+			pane.GivenWidth, _ = strconv.Atoi(fields[23])
+			pane.GivenHeight, _ = strconv.Atoi(fields[24])
+			pane.ResizedByHand = fields[25] == "1"
 		}
 		world.Server, _ = strconv.Atoi(fields[12])
 		index, _ := strconv.Atoi(fields[9])
@@ -257,8 +282,8 @@ func (w World) SessionFor(home string) string {
 	return hidden
 }
 
-// Stage is the pane on the tab's right: the borrowed one, or the stand-in
-// while nothing is.
+// Stage is the pane the list floats over, the whole tab: the borrowed one, or
+// the stand-in while nothing is.
 func (w World) Stage(list string) (string, bool) {
 	tab := w.Panes[list].Window
 	stage, found := "", false

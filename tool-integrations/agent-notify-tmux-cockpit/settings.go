@@ -32,7 +32,8 @@ type Settings struct {
 	// Glyphs is the user's table, keyed on `kernel`, layered over
 	// session.DefaultGlyphs.
 	Glyphs map[string]string `yaml:"glyphs"`
-	// ListWidth is how many columns the list is given when the tab is made.
+	// ListWidth is the widest the list makes itself, in columns: it is as
+	// wide as its widest line, up to this (D-143).
 	ListWidth int `yaml:"list_width"`
 }
 
@@ -43,7 +44,7 @@ type Resolved struct {
 }
 
 const (
-	defaultListWidth  = 36
+	defaultListWidth  = 48
 	narrowestList     = 20
 	widthSettingsName = "integrations." + Name + ".settings.list_width"
 )

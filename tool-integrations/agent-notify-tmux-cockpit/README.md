@@ -2,34 +2,55 @@
 
 A tab of tmux given over to your agents. It has two panes:
 
-- **Left, the list:** every agent running in a pane of this tmux server,
-  grouped by what it wants from you (needs you, broke, finished, working,
-  idle), one line each: its name, and how long it has been in that state.
+- **The list, floating in the top right corner:** every agent running in a
+  pane of this tmux server, grouped by what it wants from you (needs you,
+  broke, finished, working, idle), one line each: its name, and how long it
+  has been in that state.
   The wait is bold for an agent waiting on you, and turns gold for one that
   has been working for more than fifteen minutes, which is more often stuck
   than busy. Under them, in a group of their own, **in background**: the
   sessions running outside every tmux server, each with its state's glyph,
   its name dimmed, and its wait. These are shown, not selected, because there
   is no pane to borrow (see below).
-- **Right, the stage:** the selected agent's own pane. Not a copy of it: the
-  pane itself, borrowed from the window it lives in for as long as the tab is
-  on screen.
+- **The stage, the whole tab under it:** the selected agent's own pane. Not a
+  copy of it: the pane itself, borrowed from the window it lives in for as
+  long as the tab is on screen.
 
 ```
-── agents ──────────────┬── ▲ alpha ──────────────────────────────────
- ▲ needs you            │ Do you want to proceed?
-▌ alpha             2s  │ ❯ 1. Yes
-                        │   2. No
- ↻ working              │
-  beta             31s  │
-  gamma            24m  │
-
- ⏎ type   o go to   q close
+ Do you want to proceed?                    ┌────────────────────┐
+ ❯ 1. Yes                                   │ ▲ needs you        │
+   2. No                                    │▌ alpha           2s│
+                                            │                    │
+                                            │ ↻ working          │
+                                            │  beta           31s│
+                                            │  gamma          24m│
+                                            │ ⏎ type  o go to    │
+                                            │ q close            │
+                                            └────────────────────┘
 ```
 
 That is all the list says, on purpose (D-132). Where an agent lives is what
 `o` is for, what it said is on the stage, and its model, spend and history
 are in the picker.
+
+The list is a panel of its own (D-143), floating over the stage (D-146). It
+sits on Rosé Pine's surface, with each group's header on a band of its
+state's colour and the keys on a band at its foot. It is as big as what it
+shows, so that it covers no more of the agent than it has to: as wide as its
+widest line, up to `list_width` and half the tab, and as tall as its lines,
+up to the tab. It grows when an agent or a longer name comes and shrinks when
+it goes. A group's rows are packed under its header, with a line between two
+groups (D-145).
+
+Its place is the corner. Move it by hand and it is put back at its next
+look, and so it is when the terminal grows, which leaves a floating pane
+where it was. Its border is foam while the focus is on it and muted while it
+is on the stage. `Alt Shift Tab` hides it and shows it again (D-148).
+
+Its size is yours once you resize it, with the mouse or with a key (D-147):
+from then on it keeps the size you left it, in the corner, whatever it
+shows, up to the whole tab. Close the tab with `q` and open it again for a
+list that fits itself.
 
 Because the stage holds the real pane, everything in it is tmux's own: what
 you type reaches the agent as it would anywhere, Shift+Enter included; copy
@@ -55,16 +76,18 @@ showing a session can be known (plan.md D-128).
 | --- | --- | --- |
 | list | `j` `k`, arrows, `Ctrl j/k/n/p`, `Alt j/k` | move the cursor; the stage follows once it rests |
 | list | `g` `G` | first, last |
-| list | `Enter` | onto the stage, like `Alt Tab` |
+| list | `Enter` | onto the stage now, rested or not, and the focus with it |
 | list | `o` | go to where the agent lives, leaving the tab: `agent-notify focus-session`, as a banner's tap does |
 | list | `q` | close the tab |
 | list | `F12` | look at the server now; the tab's hooks type it (see below) |
-| stage | anything | it is the agent's pane |
-| either | `Alt Tab` | switch between the list and the stage |
+| stage | `Alt Shift o` | the list's `o` |
+| stage | anything else | it is the agent's pane |
+| either | `Alt Tab` | the focus from the list to the stage and back; from a hidden list, to the list, which shows it |
+| either | `Alt Shift Tab` | hide the list, the focus on the stage; show it again, the focus left there |
 | anywhere | `Alt i` | show the tab; on the tab, go back to the window before |
 
-`Alt i`, `Alt Tab` and `Alt j/k` come from your tmux configuration, not from
-this program (see below).
+`Alt i`, `Alt Tab`, `Alt Shift o` and `Alt j/k` come from your tmux
+configuration, not from this program (see below).
 
 ## Borrowing a pane
 
@@ -99,10 +122,15 @@ Four rules hold it together:
 ### What it costs
 
 An agent is resized when it comes onto the stage and again when it goes home,
-so it redraws twice per visit. And the stage is a pane of the tab's window:
-`kill-window` on the tab kills the agent it is showing, and tmux runs nothing
-before a window dies that could save it. Close the tab with `q`, or with
-`agent-notify-tmux-cockpit close`, which is what the bindings below do.
+so it redraws twice per visit. The list resizes nothing under it, so it
+changes size whenever what it shows does, with you on the stage too. What it
+covers, the top right corner of the agent's screen, is out of sight while it
+is there.
+
+And the stage is a pane of the tab's window: `kill-window` on the tab kills
+the agent it is showing, and tmux runs nothing before a window dies that could
+save it. Close the tab with `q`, or with `agent-notify-tmux-cockpit close`,
+which is what the bindings below do.
 
 ## When something goes wrong
 
@@ -131,6 +159,8 @@ The options, if you want to look:
 | `@agent-notify-stand-in` | a borrowed pane | the pane holding its place |
 | `@agent-notify-home-session` | a borrowed pane | the session it came from |
 | `@agent-notify-renamed` | a borrowed pane | the window whose `automatic-rename` is off until it is back |
+| `@agent-notify-list-width`, `@agent-notify-list-height` | the list | the size it was given, inside its border |
+| `@agent-notify-list-resized` | the list | `1` once you resized it, and the size is yours |
 
 And the hooks, each a member named `agent-notify-tab` of the hook it is on, so
 that yours are left as they are (`tmux show-hooks -g | grep agent-notify-tab`):
@@ -167,13 +197,35 @@ terminal has no pane to borrow, and the picker already lists everything.
 ```tmux
 bind -n M-i run-shell "agent-notify-tmux-cockpit open '#{client_name}'"
 bind -n M-Tab if -F "#{@agent-notify-tab}" { select-pane -t :.+ } { send-keys M-Tab }
+bind -n M-BTab if -F "#{@agent-notify-tab}" {
+  if -F "#{||:#{window_zoomed_flag},#{!=:#{@agent-notify-tab-role},list}}" { resize-pane -Z } { resize-pane -Z -t :.+ }
+} { send-keys M-BTab }
+bind -n M-S-O if -F "#{&&:#{@agent-notify-tab},#{!=:#{@agent-notify-tab-role},list}}" { send-keys -t :.+ o } { send-keys M-S-O }
 bind -n M-j if -F "#{==:#{@agent-notify-tab-role},list}" { send-keys M-j } { select-pane -D }
 bind -n M-k if -F "#{==:#{@agent-notify-tab-role},list}" { send-keys M-k } { select-pane -U }
 ```
 
-Outside the tab, `Alt Tab` reaches the program in the pane as usual and
-`Alt j/k` move between panes. And wherever you bind `kill-window`, tmux's own
-prefix `&` included, let the tab close itself instead:
+`Alt Tab` selects the tab's other pane, which is the stage from the list and
+the list from the stage (D-146). A hidden list is the stage zoomed, tmux's
+own zoom, which hides floating panes: `Alt Shift Tab` zooms the stage, from
+either pane, and on a zoomed tab unzooms it (D-148); `Alt Tab` on a zoomed
+tab selects the list, which unzooms it too. `M-BTab` is the name tmux gives
+Alt Shift Tab as Ghostty sends it with extended keys, `CSI 27;4;9~`. Every swap keeps a zoomed window zoomed, so
+a hidden list stays hidden whoever comes onto the stage; it goes on running
+unseen, and `Alt Shift o` types `o` into it, seen or not: the list is what
+sends everything home and asks for the jump from its own pane, which is what
+makes the terminal that moves the one showing the tab (plan.md D-140,
+D-142).
+`Alt Shift o` rather than `Alt o` keeps the tab's keys off the ones a
+configuration is likely to use already. Its name is `M-S-O`, with the Shift
+kept, not `M-O`: with `extended-keys` on, tmux asks the terminal to report
+modified keys, and Ghostty, for one, then sends it as `CSI 27;4;79~`, which
+tmux calls `M-S-O`. A terminal that reports no modified keys sends `ESC O`,
+which tmux calls `M-O`.
+
+Outside the tab, `Alt Tab` and `Alt Shift o` reach the program in the pane as
+usual and `Alt j/k` move between panes. And wherever you bind `kill-window`,
+tmux's own prefix `&` included, let the tab close itself instead:
 
 ```tmux
 bind & if -F "#{@agent-notify-tab}" { run-shell "agent-notify-tmux-cockpit close" } { confirm-before kill-window }
@@ -184,7 +236,7 @@ hooks above without an index (`set-hook -g session-window-changed …`) replaces
 the whole hook, this program's member with it, every time the file is loaded:
 give yours an index or a name (`session-window-changed[mine]`). And nothing
 here needs `focus-events`; with it on the list hears of the focus moving
-between its two halves a little sooner.
+between it and the stage a little sooner.
 
 ## Configuration
 
@@ -195,7 +247,7 @@ Under `integrations.tmux-cockpit` in `~/.config/agent-notify/config.yaml`
 | --- | --- | --- |
 | `settings.tmux` | `tmux` on PATH | where tmux is, when this process's PATH does not say (D-101) |
 | `settings.glyphs` | agent-notify-tmux's | what each state's header wears, keyed on `kernel` |
-| `settings.list_width` | `36` | the list's width in columns when the tab is made; resize it as any pane after that |
+| `settings.list_width` | `48` | the widest the list makes itself, in columns: it is as wide as its widest line, from 20 columns up to this, and never more than half the tab; a size you set by hand is yours, whatever this says |
 
 No timeout is configurable: one tmux invocation is bounded at 2s, and one that
 expires is left for the next look.

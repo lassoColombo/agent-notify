@@ -6258,6 +6258,246 @@ of this section is that it prevents re-litigating.
     outside was skipped and a layer inside can name windows: a machine with
     no window manager asks nothing new.
 
+- **D-142** (2026-12-01) — **The cockpit's `Alt Tab` closes and opens the
+  list, and `Alt Shift o` on the stage is the list's `o`.** *Changes* what
+  `Alt Tab` did, which no decision recorded: it switched between the two
+  halves. Both are tmux bindings, as `Alt Tab` was, and the program is
+  unchanged.
+  - **A closed list is the stage zoomed.** `Alt Tab` zooms the stage, which
+    takes the focus with it, and on a zoomed tab selects the list, which
+    unzooms it: `select-pane` without `-Z` unzooms the window it acts in
+    [measured on 3.8]. So it still moves the focus between the halves, and
+    the list is out of sight whenever the focus is not in it, except after
+    `Enter`, which still leaves it open.
+  - **Nothing of the program had to learn it** [all measured on 3.8]. Every
+    swap says `-Z`, so a zoomed tab stays zoomed on the stage's cell whoever
+    comes onto it or goes home. The list goes on running unseen, keeps its
+    size, and still reads what is typed into it. `StageFocused` holds, so the
+    cursor does not move by itself. The zoom fires the hook on the tab's
+    window, and that hook's `#{P:}` loops over the hidden panes too: it finds
+    the list and wakes it, which redraws the stand-in at its new size, rather
+    than closing a tab it thinks has lost its list.
+  - **The tab remembers.** A zoomed window stays zoomed, so a tab left with
+    its list closed comes back with it closed.
+  - **`Alt Shift o` types `o` into the list** (`send-keys -t :.+ o`), closed
+    or open. The list is what knows which session the agent is, sends
+    everything home and asks for the jump from its own pane, which is what
+    makes the terminal that moves the one showing the tab (D-140). It is
+    bound on the stage only, where the agent takes every key: on the list,
+    `o` is there already.
+  - **No key of the user's is taken.** `Alt o` was the first choice, bound
+    on the stage only and its own meaning everywhere else; it is the
+    author's jumplist "back", and a key that does one thing off the tab and
+    another on it was refused. The cockpit's keys are ones the user's
+    configuration does not bind.
+  - **Its name is `M-S-O`, not `M-O`** [measured on 3.8]. With
+    `extended-keys` on, tmux asks a terminal with `extkeys` for
+    modifyOtherKeys (`\E[>4;2m`); Ghostty then sends `Alt Shift o` as
+    `CSI 27;4;79~`, and tmux keeps the Shift beside the Alt, dropping it only
+    when it is alone: the key is `M-S-O`. Only a terminal reporting no
+    modified keys sends `ESC O`, which tmux calls `M-O`. The binding was first
+    written as `M-O`, passed its test, and never fired from a keyboard.
+  - **Tested as typed.** The tab's test sources the README's tmux side and
+    types its keys into the attached client's terminal as the bytes Ghostty
+    sends (`send-keys -H` on the server whose pane that terminal is). Giving
+    tmux the key by name (`send-keys -K`) tested the binding against the name
+    it was written with, which is what was wrong.
+
+- **D-143** (2026-12-01) — **The cockpit's list is as wide as its widest
+  line, is a panel of its own, and spaces its rows out while they fit.**
+  *Keeps* D-132: the list says what it said and nothing more, and only where
+  and how it says it changes. *Amends* `list_width`, which was the list's
+  width when the tab was made and is now the widest it gets.
+  - **Why.** With a few agents most of the column was empty: in a list of 36
+    columns a row used the name's 15 and the wait's 3, and five agents took 15
+    lines of a pane as tall as the terminal. D-132 rules out filling it with
+    more to read, so the space either goes back to the stage or shows the same
+    three things better. Six ways were drawn as mockups of the tab: (A) the
+    list as wide as its content, (B) a strip of one line per state above a
+    stage the whole width of the tab, (C) a rail of glyphs while the stage
+    has the focus, (D) the wait drawn as a bar between the name and the
+    number, (E) rows spaced out while they fit, (F) the list on a ground of
+    its own. A, E and F were chosen, and all three keep D-132. B changes the
+    tab's shape, and with it the cockpit's likeness to the picker, which is
+    what D-133 chose: it would be a decision of its own. C resizes the agent
+    at every change of focus, and Claude redraws its whole screen on each.
+    D puts a lot of colour into a list D-132 wanted quiet, on a log scale
+    that does not read itself.
+  - **The width is the widest line's.** The list asks for it every time it
+    looks, as part of what it wants (`Desire.Width`), and the plan resizes it
+    as one more step. A wait is counted at its widest, three cells, so the
+    width moves when a name comes or goes and not as the clock runs. It is
+    never narrower than 20 columns, never wider than `list_width` nor than
+    half the tab, so that tmux can always make it: one wider than the tab
+    allows is made as wide as tmux can, and would be asked for again at every
+    step [measured on 3.8].
+  - **Only where the width is the list's to set**: the list and the stage
+    side by side across the whole tab. A zoomed tab is the stage alone, and a
+    `resize-pane` unzooms it [measured on 3.8], which would open a list
+    somebody closed (D-142), even on a tab nobody is looking at. And not
+    while somebody is on the stage, whose agent it would reflow under their
+    hands; the width waits until they come back to the list.
+  - **After whoever goes home, before whoever comes.** An agent on its way
+    home would be resized for nothing, and one on its way to the stage is
+    resized once rather than twice. The stand-in coming back to the tab, and
+    a new one, no longer carry a resize of their own: the next step gives the
+    list its width.
+  - **What it costs.** An agent on the stage is resized once more when the
+    widest name comes or goes. And a border dragged by hand is put back at
+    the list's next look, since the width is now the list's.
+  - **The panel is tmux's, not the program's.** The list's pane wears
+    `window-style` and `window-active-style` of Rosé Pine's surface, a step
+    above the stage's base: tmux paints every cell with it, the empty ones
+    too, which a program drawing its own background would have to fill line
+    by line. A header is a band of its state's colour, a sixth of the way
+    from the surface; the keys are on a band of overlay at the foot, the key
+    a shade brighter than what it does, on one line where the list is 27
+    columns or more and on two where it is not.
+  - **Spaced while it fits, packed when it does not**: a line between two
+    agents and two between two groups, or as before. Chosen afresh at every
+    draw, with no memory: the layout changes only when a row comes or goes
+    or the pane's height does, which changes the screen anyway, so nothing
+    is gained by holding the old one.
+
+- **D-144** (2026-12-01) — **The cockpit's list fits itself until somebody
+  resizes it, and keeps their width after that.** *Amends* D-143's "a border
+  dragged by hand is put back at the list's next look", which was found in
+  use to be the wrong way round: the width the list chose was a width nobody
+  could change.
+  - **Why the width has to be kept, not only left alone.** Leaving the list
+    as the user leaves it is what the cockpit did before D-143, and it does
+    not hold: tmux shares a change of the window's width between the panes,
+    so a list of 22 columns becomes 62 in a terminal of 200 and 7 in one of
+    90 [measured on 3.8]. A width that is the user's has to be given back
+    when the terminal changes size.
+  - **A border that moved is told from a window that did** by what the list
+    writes on its pane each time it is given a width: the width, and the
+    tab's width then (`@agent-notify-list-width`,
+    `@agent-notify-list-window-width`). A list whose width moved while the
+    tab's did not was resized by somebody, by the mouse or by a key: its
+    width is written down as theirs, with `@agent-notify-list-resized`, and
+    from then on it no longer follows its names. A list whose tab changed
+    width is given its width again, theirs or the one it asks. A width the
+    user set is never cut to `list_width`, only to half the tab, as the
+    window holds it.
+  - **Written down at once, resized when it may be.** Noting a width
+    resizes nothing, so it is done even with somebody on the stage; giving a
+    width back waits, as every resize does (D-143).
+  - **The stand-in comes beside what the list was given.** Made again, or
+    coming back to the tab when an agent closed on the stage, it takes the
+    rest of the tab (`split-window -l`, `join-pane -l`) rather than half of
+    it, which would read as the list resized by hand [measured on 3.8].
+  - **The list looks when its own pane changes size**, as well as when the
+    tab's layout hook wakes it, so a width is written down or given back
+    within a rest of the change.
+  - **Back to fitting** is closing the tab and opening it again: the options
+    are on the list's pane and go with it. A key for it was not added.
+
+- **D-145** (2026-12-01) — **The cockpit's list packs a group's rows under
+  its header, always.** *Withdraws* D-143's "spaced while it fits": the list
+  is as it was before D-143, a line between two groups and none between two
+  agents, however much room there is. D-143's width and panel stand.
+  - **Why.** Seen in use, the spacing undid the groups. The first agent sat
+    against its header and the next a line below, so the header read as the
+    first agent's alone; and one line between two agents against two between
+    two groups was too little difference for a group to read as one. A
+    header on a band of its own colour is separation enough without more
+    space around it.
+  - **An even rhythm instead**, a line under the header too and three between
+    two groups, was drawn and not chosen: it mends the first agent but leaves
+    the list sparse, and still has to pack once the rows do not fit, so the
+    whole list changes its layout when one agent comes or goes.
+  - **What it costs.** With a few agents most of the column's height is
+    empty again, which is what E was for. The width D-143 gave back to the
+    stage is the half of that problem that mattered.
+
+- **D-146** (2026-12-01) — **The cockpit's list floats over the stage, in
+  the tab's top right corner, as big as what it shows; and `Alt Tab` moves
+  the focus between the two.** *Changes* the tab's shape, which D-125 set as
+  a list beside a stage. *Withdraws* D-144: the list's size is its own again.
+  *Changes* D-142's `Alt Tab`, which closed and opened the list. *Keeps*
+  D-132, D-143's panel and width, and D-145.
+  - **Why.** Packed, a column the height of the tab was mostly empty with a
+    few agents, and the stage was narrower by all of it. A floating pane
+    (tmux 3.8) is sized to the list both ways: the stage is the whole tab,
+    and the list covers only its own lines, in the corner a left-aligned
+    screen uses least.
+  - **The stage is the tab's one tiled pane, and the list floats over it**
+    at the size it asks inside its border: its widest line, up to
+    `list_width` and half the tab, and its lines, the keys included, up to
+    the tab (`Height`). tmux keeps a floating pane's size when the window
+    changes, and moves it only to keep it inside [measured on 3.8], so the
+    list is put back in the corner at every look that finds it elsewhere or
+    another size, whoever moved it. A resize by hand is undone with it: what
+    D-144 kept was a width taken from the stage, and the list takes none.
+  - **Resizing the list resizes nothing under it**, so the size follows the
+    list at once, with somebody on the stage too; D-143's wait until they
+    come back to the list, and its order of resizes around a swap, are gone
+    with the cost they saved.
+  - **A tab whose panes all float cannot be split** [measured on 3.8]: a new
+    pane beside a floating one floats too, and `join-pane` refuses a floating
+    target. That tab is what is left when the agent on the stage closes, or
+    the stand-in is killed. The stand-in is then made or brought back beside
+    the list put back in the layout (`join-pane -s list -t list`), and the
+    list floated again (`break-pane -W`), in one invocation.
+  - **A zoomed tab is left alone.** Zooming the stage hides the floating
+    list, and tmux then reports it as tiled, refuses `move-pane` and unzooms
+    on `resize-pane` [measured on 3.8]; so nothing is done to the list until
+    the tab is unzoomed. Every swap keeps the zoom, as before.
+  - **`Alt Tab` is `select-pane -t :.+`**, the tab's other pane: the stage
+    from the list, the list from the stage. From a zoomed stage that is the
+    hidden list, and selecting it unzooms the tab [measured on 3.8], so tmux's
+    own zoom is how the list is put out of sight, and `Alt Tab` how it comes
+    back.
+  - **What it costs.** The agent's top right corner is out of sight while the
+    list is there, and the list's size changes as agents come and go.
+
+- **D-147** (2026-12-01) — **The floating list can be resized by hand, and
+  keeps the size it is left; it is wider by default, its keys sit right under
+  its rows, and its border says whether it has the focus.** *Restores* D-144's
+  rule, which D-146 withdrew, for the floating list. *Changes* `list_width`'s
+  default from 36 to 48.
+  - **Why the size has to be the user's.** Seen in use, a list that undoes
+    every resize is one nobody can make smaller over an agent they are
+    reading, or larger for the names it cuts. D-146's reason for dropping
+    D-144, that the list no longer takes the stage's width, holds for the
+    width and not for what the list covers.
+  - **A size somebody gave is told from one the list gave** by what the list
+    writes on its pane each time it sets a size (`@agent-notify-list-width`,
+    `@agent-notify-list-height`). A floating list that is neither that size
+    nor that size as the tab now holds it was resized by somebody: its size
+    is written down as theirs, with `@agent-notify-list-resized`, and from
+    then on it no longer follows what it shows. tmux keeps a floating pane's
+    size when the window changes [measured on 3.8], so D-144's record of the
+    window's width is not needed. A size somebody chose may be as wide as the
+    tab, not only half of it, and is kept as they chose it while the tab
+    holds less.
+  - **Still in the corner.** Only the size is theirs; a list moved by hand
+    goes back, as in D-146. A border dragged from the left or the bottom
+    keeps the corner where it is, so the drag is not fought.
+  - **Back to fitting** is closing the tab and opening it again, as in D-144.
+  - **`list_width` is 48 by default.** 36 cut ordinary session names, and
+    the width was capped to spare the stage, which a floating list does not
+    take.
+  - **The keys are right under the rows**, without the empty line above
+    them: in a box sized to its content, that line was one of every six.
+  - **The border is foam with the focus and muted without**, set on the
+    list's pane alone (`pane-active-border-style`, `pane-border-style`), so
+    that `Alt Tab` shows where the focus went.
+
+- **D-148** (2026-12-01) — **`Alt Shift Tab` hides the cockpit's floating
+  list and shows it again.** *Adds* a key beside D-146's `Alt Tab`; the
+  program is unchanged.
+  - **A hidden list is the stage zoomed**, as D-142's closed list was: tmux
+    hides floating panes on a zoomed window, every swap keeps the zoom, and
+    D-146 leaves a zoomed tab's list alone. `Alt Shift Tab` zooms the stage
+    from either pane (from the list, `resize-pane -Z -t :.+`), which takes
+    the focus there, and on a zoomed tab unzooms it, the focus left on the
+    stage. `Alt Tab` on a zoomed tab still selects the list, which shows it.
+  - **The key is free in the author's configuration** and pairs with
+    `Alt Tab`. With extended keys Ghostty sends it as `CSI 27;4;9~`, which
+    tmux calls `M-BTab`; the tab's test types those bytes.
+
 **The payload discussion of 2026-09-17 is now ratified**
  in D-10 through D-18.
 What is still marked [proposed] elsewhere — the field list of §A7.4, the event

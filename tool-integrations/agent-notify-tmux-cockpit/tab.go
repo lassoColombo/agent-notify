@@ -8,8 +8,8 @@ import (
 )
 
 // Tab is the list's hold on tmux: the server, the list's own pane, and the
-// list's width in columns, set when the stand-in is put beside it and left to
-// the user after that. Focus is the jump every display uses, `agent-notify
+// widest the list makes itself, in columns: it is as wide as it asks, up to
+// that (D-143). Focus is the jump every display uses, `agent-notify
 // focus-session` (D-140).
 type Tab struct {
 	Tmux      Tmux
@@ -34,7 +34,7 @@ func (t Tab) Reconcile(desire Desire) (World, error) {
 		if err != nil {
 			return World{}, err
 		}
-		step, more := Next(world, t.List, Want(world, t.List, desire), t.ListWidth)
+		step, more := Next(world, t.List, Want(world, t.List, desire), min(desire.Width, t.ListWidth), desire.Height)
 		if !more {
 			return world, nil
 		}
@@ -66,7 +66,6 @@ func (t Tab) do(step Step) {
 	mark := block{
 		{"set-option", "-p", "-t", out, roleOption, roleStandIn},
 		{"set-option", "-w", "-t", t.List, tabOption, "1"},
-		{"resize-pane", "-t", t.List, "-x", strconv.Itoa(t.ListWidth)},
 	}
 	if _, err := t.Tmux.run(mark.argv()...); err != nil {
 		t.Logger.Warn("tmux refused", "why", "marking the stand-in "+out, "problem", err.Error())

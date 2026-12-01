@@ -1,7 +1,8 @@
 // Command agent-notify-tmux-cockpit is a tab of tmux given over to agents:
-// every agent in this tmux server down the left, grouped by what it wants from
-// you, and on the right the selected one's own pane, borrowed from the window
-// it lives in for as long as the tab is on screen (D-125).
+// the selected one's own pane, borrowed from the window it lives in for as
+// long as the tab is on screen (D-125), and floating over its top right
+// corner every agent in this tmux server, grouped by what it wants from you
+// (D-146).
 //
 //	agent-notify-tmux-cockpit open [client]   show the tab, making it if there is none; on the tab, go back
 //	agent-notify-tmux-cockpit close           send every agent home and close the tab

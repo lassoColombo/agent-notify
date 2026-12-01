@@ -10,7 +10,7 @@ import (
 	"github.com/lassoColombo/agent-notify/subscribe"
 )
 
-// The list is the tab's left pane, the tab's only program and the only part
+// The list is the tab's floating pane, the tab's only program and the only part
 // of it that decides anything: which agent the cursor is on, and so which
 // pane the stage should show. It never acts on what it remembers. Every time
 // something may have moved it looks at the server, and what it does comes
@@ -102,10 +102,17 @@ func runList() error {
 		glyphs: settings.Glyphs,
 	})
 
-	// `open` wrote these as it made the pane. Written again for a list
-	// somebody started by hand, in a window that then becomes the tab.
+	// `open` wrote the first two as it made the pane. Written again for a
+	// list somebody started by hand, in a window that then becomes the tab.
+	// And the list's pane wears the list's ground, focused or not (D-143),
+	// in a border that is foam while the focus is on it and muted while it
+	// is on the stage, so that Alt Tab shows where it went (D-147).
 	if _, err := tmux.run("set-option", "-p", "-t", self, roleOption, roleList, ";",
-		"set-option", "-w", "-t", self, tabOption, "1"); err != nil {
+		"set-option", "-w", "-t", self, tabOption, "1", ";",
+		"set-option", "-p", "-t", self, "window-style", "bg="+surface, ";",
+		"set-option", "-p", "-t", self, "window-active-style", "bg="+surface, ";",
+		"set-option", "-p", "-t", self, "pane-border-style", "fg="+muted, ";",
+		"set-option", "-p", "-t", self, "pane-active-border-style", "fg="+foam); err != nil {
 		return err
 	}
 
@@ -151,7 +158,8 @@ func (l *list) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dueMsg:
 		return l, tea.Batch(l.look(), due())
 	case tea.FocusMsg, tea.BlurMsg:
-		// the focus moved between the tab's halves, or came to the terminal
+		// the focus moved between the list and the stage, or came to the
+		// terminal
 		return l, l.woken()
 	case arrivedMsg:
 		if int(msg) != l.arrivals {
@@ -169,7 +177,10 @@ func (l *list) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case lookedMsg:
 		return l, l.looked(msg)
 	case tea.WindowSizeMsg:
+		// The list was resized, by the tab or by somebody: it looks once it
+		// has rested, and is put back to its own size (D-146).
 		l.width, l.height = msg.Width, msg.Height
+		return l, l.woken()
 	case tea.KeyPressMsg:
 		return l, l.key(msg.String())
 	}
@@ -202,8 +213,8 @@ func (l *list) key(key string) tea.Cmd {
 	case "G", "end":
 		return l.moveTo(len(l.agents) - 1)
 	case "enter":
-		// Onto the stage, as Alt Tab does; and what is selected is asked for
-		// now, rested or not.
+		// Onto the stage, with the list left open, where Alt Tab closes it;
+		// and what is selected is asked for now, rested or not.
 		l.staged = l.selected
 		return l.ask(l.tab.Enter)
 	case "o":
@@ -251,6 +262,13 @@ func (l *list) pick(pane string) tea.Cmd {
 // stage asks a pane onto the stage.
 func (l *list) stage(pane string) { l.staged = pane }
 
+// desire is what the list asks of the tab now: the pane the cursor rested on,
+// and the size of what it shows.
+func (l *list) desire() Desire {
+	width := min(Width(l.sections, l.background, l.glyphs), l.tab.ListWidth)
+	return Desire{Staged: l.staged, Width: width, Height: Height(l.sections, l.background, width)}
+}
+
 // look is one look at the server, and whatever it takes to make the tab show
 // what is wanted.
 func (l *list) look() tea.Cmd { return l.ask(nil) }
@@ -269,7 +287,7 @@ func (l *list) ask(act func(Desire) (World, error)) tea.Cmd {
 		act = l.tab.Reconcile
 	}
 	l.busy = true
-	desire := Desire{Staged: l.staged}
+	desire := l.desire()
 	return func() tea.Msg {
 		world, err := act(desire)
 		return lookedMsg{world: world, err: err, desire: desire}
@@ -289,7 +307,7 @@ func (l *list) looked(msg lookedMsg) tea.Cmd {
 	}
 	next, again := l.next, l.again
 	l.next, l.again = nil, false
-	if next != nil || again || (Desire{Staged: l.staged}) != msg.desire {
+	if next != nil || again || l.desire() != msg.desire {
 		return tea.Batch(moved, l.ask(next))
 	}
 	return moved

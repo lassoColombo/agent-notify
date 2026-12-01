@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -76,8 +77,9 @@ func must(t *testing.T, tmux Tmux, arguments ...string) string {
 
 // viewer attaches a real client to a session and returns its name: a pane of
 // a second server running `tmux attach` to the first is an attached client
-// like any other.
-func viewer(t *testing.T, tmux Tmux, session string) string {
+// like any other. The second server is returned too: its pane is the client's
+// terminal, and what is typed into it is typed in that terminal.
+func viewer(t *testing.T, tmux Tmux, session string) (string, Tmux) {
 	t.Helper()
 	before := len(strings.Fields(must(t, tmux, "list-clients", "-F", "#{client_name}")))
 	directory, err := os.MkdirTemp("", "an-tab-")
@@ -96,7 +98,7 @@ func viewer(t *testing.T, tmux Tmux, session string) string {
 		// newest first, so the one just attached
 		names, err := bare(tmux, "list-clients", "-O", "creation", "-r", "-F", "#{client_name}")
 		if clients := strings.Fields(names); err == nil && len(clients) > before {
-			return clients[0]
+			return clients[0], host
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("nothing ever attached to the server")
@@ -109,10 +111,11 @@ func viewer(t *testing.T, tmux Tmux, session string) string {
 // them: session home holds a window of two panes, the first of them agent a,
 // and a window that is all agent b.
 type scene struct {
-	tmux   Tmux
-	tab    Tab
-	client string
-	a, b   string
+	tmux     Tmux
+	tab      Tab
+	client   string
+	terminal Tmux
+	a, b     string
 }
 
 func aScene(t *testing.T) scene {
@@ -122,7 +125,7 @@ func aScene(t *testing.T) scene {
 	s.a = must(t, tmux, "display-message", "-p", "-t", "home", "#{pane_id}")
 	must(t, tmux, "split-window", "-h", "-d", "-t", s.a, "sleep", "600")
 	s.b = must(t, tmux, "new-window", "-d", "-t", "home:", "-P", "-F", "#{pane_id}", "sleep", "600")
-	s.client = viewer(t, tmux, "home")
+	s.client, s.terminal = viewer(t, tmux, "home")
 	if err := Open(tmux, s.client, idle); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -186,7 +189,7 @@ func TestOpeningMakesTheTabAndPutsItInFront(t *testing.T) {
 // moment it was made.
 func TestOpeningWhereUnattachedSessionsAreDestroyed(t *testing.T) {
 	tmux := aServer(t)
-	client := viewer(t, tmux, "home")
+	client, _ := viewer(t, tmux, "home")
 	// After somebody is attached: set first, it destroys the only session.
 	must(t, tmux, "set-option", "-g", "destroy-unattached", "on")
 	if err := Open(tmux, client, idle); err != nil {
@@ -270,6 +273,110 @@ func TestAZoomedWindowStaysZoomed(t *testing.T) {
 	}
 }
 
+// TestAZoomedStageHidesTheListAsAgentsComeAndGo: tmux's zoom on the stage
+// hides the floating list, and a swap that says -Z keeps a zoomed window
+// zoomed on the cell it was zoomed on, so the list stays hidden whoever comes
+// onto the stage or goes home, and is not resized or moved meanwhile. The
+// zoom fires the tab's layout hook, which finds the hidden list there and
+// wakes it, rather than closing the tab for want of one.
+func TestAZoomedStageHidesTheListAsAgentsComeAndGo(t *testing.T) {
+	s := aScene(t)
+	tab := s.tabWindow(t)
+	s.show(t, Desire{Staged: s.a})
+	open := s.shape(t, tab)
+	woken := func() int {
+		t.Helper()
+		return strings.Count(must(t, s.tmux, "capture-pane", "-p", "-J", "-t", s.tab.List), "^[[24~")
+	}
+	before := woken()
+	must(t, s.tmux, "resize-pane", "-Z", "-t", s.a)
+	closed := s.shape(t, tab)
+	if !strings.Contains(closed, "zoomed=1") || closed == open {
+		t.Fatalf("the stage was zoomed and the tab is\n%s", closed)
+	}
+	if got := woken(); got <= before {
+		t.Error("the list was closed and was not woken")
+	}
+
+	for _, staged := range []string{s.b, "", s.a} {
+		world := s.show(t, Desire{Staged: staged, Width: 24, Height: 8})
+		if got := s.shape(t, tab); got != closed {
+			t.Errorf("with %q asked onto the stage the tab is\n%s\nand was closed as\n%s", staged, got, closed)
+		}
+		stage, found := world.Stage(s.tab.List)
+		if !found || (staged != "" && stage != staged) || !world.StageFocused(s.tab.List) {
+			t.Errorf("with %q asked onto the stage it holds %q (found = %v)", staged, stage, found)
+		}
+	}
+
+	must(t, s.tmux, "select-pane", "-t", s.tab.List)
+	if got := s.shape(t, tab); got != open {
+		t.Errorf("the list was opened again and the tab is\n%s\nand was\n%s", got, open)
+	}
+}
+
+// TestTheListIsFloatingInTheTopRightCorner at the size it asks, up to the
+// widest it is let be, with somebody on the stage too, whose agent it does
+// not resize; put back there when somebody moves it, or when the tab grows,
+// which leaves a floating pane where it was; and left as it is on a zoomed
+// tab, which hides it (D-146). Resized by hand, it keeps the size it was
+// left, whatever it asks, still in the corner (D-147).
+func TestTheListIsFloatingInTheTopRightCorner(t *testing.T) {
+	s := aScene(t)
+	tab := s.tabWindow(t)
+	place := func() string {
+		t.Helper()
+		return must(t, s.tmux, "display-message", "-p", "-t", s.tab.List,
+			"#{pane_floating_flag} #{pane_left},#{pane_top} #{pane_width}x#{pane_height}")
+	}
+	s.show(t, Desire{Staged: s.a, Width: 24, Height: 8})
+	if got := place(); got != "1 135,1 24x8" {
+		t.Errorf("the list asked for 24 by 8 in a tab of 160 and is %s", got)
+	}
+	s.show(t, Desire{Staged: s.a, Width: 50, Height: 8})
+	if got := place(); got != "1 129,1 30x8" {
+		t.Errorf("the list asked for 50 columns, is let be 30, and is %s", got)
+	}
+
+	must(t, s.tmux, "select-pane", "-t", s.a)
+	stage := must(t, s.tmux, "display-message", "-p", "-t", s.a, "#{pane_width}x#{pane_height}")
+	s.show(t, Desire{Staged: s.a, Width: 24, Height: 12})
+	if got := place(); got != "1 135,1 24x12" {
+		t.Errorf("with somebody on the stage, the list asked for 24 by 12 and is %s", got)
+	}
+	if got := must(t, s.tmux, "display-message", "-p", "-t", s.a, "#{pane_width}x#{pane_height}"); got != stage {
+		t.Errorf("the agent on the stage is %s, and was %s before the list was resized", got, stage)
+	}
+
+	must(t, s.tmux, "move-pane", "-t", s.tab.List, "-X", "10", "-Y", "10")
+	s.show(t, Desire{Staged: s.a, Width: 24, Height: 12})
+	if got := place(); got != "1 135,1 24x12" {
+		t.Errorf("moved by hand, the list is %s", got)
+	}
+	must(t, s.tmux, "resize-window", "-t", tab, "-x", "200")
+	s.show(t, Desire{Staged: s.a, Width: 24, Height: 12})
+	if got := place(); got != "1 175,1 24x12" {
+		t.Errorf("the tab grew to 200 columns, and the list is %s", got)
+	}
+
+	must(t, s.tmux, "resize-pane", "-t", s.tab.List, "-x", "52", "-y", "22")
+	s.show(t, Desire{Staged: s.a, Width: 24, Height: 12})
+	if got := place(); got != "1 149,1 50x20" {
+		t.Errorf("resized by hand to 50 by 20, the list is %s", got)
+	}
+	s.show(t, Desire{Staged: s.a, Width: 30, Height: 6})
+	if got := place(); got != "1 149,1 50x20" {
+		t.Errorf("resized by hand to 50 by 20, and asking for 30 by 6, the list is %s", got)
+	}
+
+	must(t, s.tmux, "resize-pane", "-Z", "-t", s.a)
+	zoomed := s.shape(t, tab)
+	s.show(t, Desire{Staged: s.a, Width: 30, Height: 8})
+	if got := s.shape(t, tab); got != zoomed {
+		t.Errorf("a hidden list was resized, and the tab is\n%s\nand was\n%s", got, zoomed)
+	}
+}
+
 func TestMovingTheSelectionSendsOneHomeAndBringsTheNext(t *testing.T) {
 	s := aScene(t)
 	s.show(t, Desire{Staged: s.a})
@@ -313,19 +420,24 @@ func TestAnAgentWhoseWindowWasKilledIsNotLost(t *testing.T) {
 }
 
 // TestAnAgentThatClosesOnTheStageLeavesTheTabWhole: the stage's cell goes with
-// it, and the stand-in comes back from the place it was holding.
+// it, leaving the tab its floating list alone, and the stand-in comes back
+// from the place it was holding, under the list floating as it asks.
 func TestAnAgentThatClosesOnTheStageLeavesTheTabWhole(t *testing.T) {
 	s := aScene(t)
-	s.show(t, Desire{Staged: s.b})
+	s.show(t, Desire{Staged: s.b, Width: 24, Height: 8})
 	must(t, s.tmux, "kill-pane", "-t", s.b)
 
-	world := s.show(t, Desire{Staged: s.b})
+	world := s.show(t, Desire{Staged: s.b, Width: 24, Height: 8})
 	stage, found := world.Stage(s.tab.List)
 	if !found || world.Panes[stage].Role != roleStandIn {
 		t.Fatalf("the stage holds %q (found = %v), and should hold the stand-in", stage, found)
 	}
-	if width := must(t, s.tmux, "display-message", "-p", "-t", s.tab.List, "#{pane_width}"); width != "30" {
-		t.Errorf("the list is %s columns wide, and is given 30", width)
+	if place := must(t, s.tmux, "display-message", "-p", "-t", s.tab.List,
+		"#{pane_floating_flag} #{pane_left},#{pane_top} #{pane_width}x#{pane_height}"); place != "1 135,1 24x8" {
+		t.Errorf("the list is %s, and asks to float at 24 by 8", place)
+	}
+	if got := must(t, s.tmux, "display-message", "-p", "-t", stage, "#{pane_floating_flag} #{pane_width}"); got != "0 160" {
+		t.Errorf("the stand-in is %s, and is to be the whole tab", got)
 	}
 }
 
@@ -458,7 +570,7 @@ func TestATerminalComingToItsWindowFindsTheAgentThere(t *testing.T) {
 	// as it runs it
 	stale := s.see(t)
 	stale.Panes[agent] = unseen(stale.Panes[agent])
-	if step, more := Next(stale, s.tab.List, agent, s.tab.ListWidth); !more {
+	if step, more := Next(stale, s.tab.List, agent, 0, 0); !more {
 		t.Fatal("nothing was planned on the old read")
 	} else {
 		s.tab.do(step)
@@ -647,6 +759,84 @@ func TestEnterStaysOnTheListWhenTheStageIsEmpty(t *testing.T) {
 	}
 	if !world.Panes[s.tab.List].Active {
 		t.Error("the focus went to a stand-in")
+	}
+}
+
+// TestTheREADMEsKeys sources the tmux side the README gives and types its keys
+// in the terminal looking at the tab: Alt Tab moves the focus from the list to
+// the stage and back, and from a zoomed stage to the list, which unzooms it;
+// and Alt Shift o on the stage is o typed into the list. The list here is a
+// `sleep`, so its terminal shows what was typed.
+//
+// A key is typed as the bytes a terminal sends for it, not given to tmux by
+// name, because the name is what a binding gets wrong: tmux asks a terminal
+// with extended keys for modifyOtherKeys, Ghostty then sends Alt Shift o as
+// `CSI 27;4;79~`, and tmux calls that M-S-O, which a binding of M-O never
+// sees [measured on 3.8].
+func TestTheREADMEsKeys(t *testing.T) {
+	s := aScene(t)
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	var bindings strings.Builder
+	for _, block := range strings.Split(string(readme), "```tmux\n")[1:] {
+		text, _, _ := strings.Cut(block, "```")
+		bindings.WriteString(text)
+	}
+	conf := filepath.Join(t.TempDir(), "tmux.conf")
+	if err := os.WriteFile(conf, []byte(bindings.String()), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	must(t, s.tmux, "source-file", conf)
+
+	tab := s.tabWindow(t)
+	s.show(t, Desire{Staged: s.a})
+	// A key typed in a terminal is handled by the server after `send-keys`
+	// returns, and what a pane echoes arrives after that.
+	press := func(key string, done func() bool) {
+		t.Helper()
+		must(t, s.terminal, append([]string{"send-keys", "-H"}, strings.Fields(fmt.Sprintf("% x", key))...)...)
+		for deadline := time.Now().Add(5 * time.Second); !done(); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%q was typed, and the tab is\n%s", key, s.shape(t, tab))
+			}
+		}
+	}
+	const altTab, altShiftTab, altShiftO = "\x1b[27;3;9~", "\x1b[27;4;9~", "\x1b[27;4;79~"
+	focusOn := func(pane string) func() bool {
+		return func() bool {
+			return must(t, s.tmux, "display-message", "-p", "-t", pane, "#{window_zoomed_flag}#{pane_active}") == "01"
+		}
+	}
+	typed := func(pane, keys string) func() bool {
+		return func() bool { return strings.Contains(must(t, s.tmux, "capture-pane", "-p", "-t", pane), keys) }
+	}
+
+	press(altTab, focusOn(s.a))
+	press(altShiftO, typed(s.tab.List, "o"))
+	if typed(s.tab.List, "^[O")() {
+		t.Error("Alt Shift o on the stage reached the list as itself, and was to be o")
+	}
+	press(altTab, focusOn(s.tab.List))
+	press(altShiftO, typed(s.tab.List, "^[O"))
+	press(altTab, focusOn(s.a))
+	must(t, s.tmux, "resize-pane", "-Z", "-t", s.a)
+	press(altTab, focusOn(s.tab.List))
+
+	// Alt Shift Tab hides the list, from the list or from the stage, and
+	// shows it again, the focus staying on the stage
+	hidden := func(want string) func() bool {
+		return func() bool {
+			return must(t, s.tmux, "display-message", "-p", "-t", s.a, "#{window_zoomed_flag}#{pane_active}") == want
+		}
+	}
+	press(altShiftTab, hidden("11"))
+	press(altShiftTab, hidden("01"))
+	press(altShiftTab, hidden("11"))
+	press(altTab, focusOn(s.tab.List))
+	if got := must(t, s.tmux, "capture-pane", "-p", "-t", s.a); strings.TrimSpace(got) != "" {
+		t.Errorf("the agent on the stage was typed into: %q", got)
 	}
 }
 

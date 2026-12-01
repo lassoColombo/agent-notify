@@ -37,6 +37,13 @@ const (
 	homeSessionOption = "@agent-notify-home-session"
 	renamedOption     = "@agent-notify-renamed"
 
+	// What the list carries about its size (D-147): the size it was given,
+	// inside its border, and `1` once somebody resized it by hand, after
+	// which that size is theirs.
+	listWidthOption   = "@agent-notify-list-width"
+	listHeightOption  = "@agent-notify-list-height"
+	listResizedOption = "@agent-notify-list-resized"
+
 	// hookName is the name the tab's hooks are stored under, each a member of
 	// the hook it is on, so that they are replaced and removed without
 	// touching anybody else's.

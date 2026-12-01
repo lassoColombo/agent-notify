@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/lassoColombo/agent-notify/session"
@@ -80,7 +82,7 @@ func TestARowIsItsNameAndItsWait(t *testing.T) {
 	}
 	idle := placed("beta", session.Idle, socket, "%6")
 	header := strings.Split(drawn([]session.Record{idle}, world(true, theList, at("%6", "@1")), "%6", 40, 20), "\n")[0]
-	if header != " idle" {
+	if strings.TrimRight(header, " ") != " idle" {
 		t.Errorf("a header with no glyph reads %q, and is to start one column in, as the others do", header)
 	}
 	for _, gone := range []string{"home:1", "agent-notify", "permission", " 1\n"} {
@@ -172,5 +174,78 @@ func TestTheStandInSaysWhatItWasTold(t *testing.T) {
 	narrow := ansi.Strip(Frame(Showing{Lines: []string{"alpha is on screen in home"}}, 10, 3))
 	if strings.Contains(narrow, "in home") {
 		t.Errorf("a line wider than the pane was not cut: %q", narrow)
+	}
+}
+
+// TestAGroupIsPackedUnderItsHeader: no line between two agents of a group,
+// however much room there is, and one between two groups (D-145).
+func TestAGroupIsPackedUnderItsHeader(t *testing.T) {
+	records := []session.Record{
+		placed("alpha", session.Working, socket, "%5"),
+		placed("beta", session.Working, socket, "%6"),
+		placed("gamma", session.Idle, socket, "%7"),
+	}
+	w := world(true, theList, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"))
+	lines := strings.Split(drawn(records, w, "%5", 40, 40), "\n")
+	find := func(text string) int {
+		return slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, text) })
+	}
+	first, second := min(find("alpha"), find("beta")), max(find("alpha"), find("beta"))
+	if first-find("working") != 1 || second-first != 1 || find("idle")-second != 2 {
+		t.Errorf("a group is not packed under its header, a line apart from the next:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// TestAHeaderIsABandAcrossTheList, and so are the keys at its foot.
+func TestAHeaderIsABandAcrossTheList(t *testing.T) {
+	records := []session.Record{placed("alpha", session.BlockedOnYou, socket, "%5")}
+	sections := Sections(Agents(records, socket, world(true, theList, at("%5", "@1")), "%1"))
+	lines := strings.Split(Draw(sections, nil, "%5", testGlyphs, 40, 10, testNow), "\n")
+	for _, line := range []string{lines[0], lines[len(lines)-1]} {
+		if ansi.StringWidth(line) != 40 || !strings.Contains(line, "48;2;") {
+			t.Errorf("%q is not a band across a list of 40", line)
+		}
+	}
+}
+
+// TestTheKeysTakeTwoLinesInANarrowList, rather than being cut.
+func TestTheKeysTakeTwoLinesInANarrowList(t *testing.T) {
+	records := []session.Record{placed("alpha", session.Working, socket, "%5")}
+	w := world(true, theList, at("%5", "@1"))
+	wide := strings.Split(drawn(records, w, "%5", 40, 12), "\n")
+	if last := wide[len(wide)-1]; !strings.Contains(last, "⏎ type   o go to   q close") {
+		t.Errorf("in a list of 40 the keys end it as %q", last)
+	}
+	narrow := strings.Split(drawn(records, w, "%5", 22, 12), "\n")
+	if got := strings.TrimRight(narrow[len(narrow)-2], " ") + "|" + strings.TrimRight(narrow[len(narrow)-1], " "); got != " ⏎ type  o go to| q close" {
+		t.Errorf("in a list of 22 the keys end it as %q", got)
+	}
+}
+
+// TestTheListIsAsWideAsItsWidestLine: at the width it asks for, no name is
+// cut, and it asks for no more (D-143).
+func TestTheListIsAsWideAsItsWidestLine(t *testing.T) {
+	w := world(true, theList, at("%5", "@1"), at("%6", "@1"))
+	short := []session.Record{placed("ab", session.Working, socket, "%5")}
+	long := append(short, placed("a-rather-long-agent-name", session.Idle, socket, "%6"))
+	away := append(long, unplaced("an-even-longer-background-name", session.Working))
+	for _, one := range []struct {
+		name    string
+		records []session.Record
+		want    int
+	}{
+		{"nothing", nil, lipgloss.Width(empty)},
+		{"a short name", short, narrowestList},
+		{"a long name", long, 2 + len("a-rather-long-agent-name") + 1 + widestWait},
+		{"a long name in the background", away, 2 + 2 + len("an-even-longer-background-name") + 1 + widestWait},
+	} {
+		sections := Sections(Agents(one.records, socket, w, "%1"))
+		got := Width(sections, Background(one.records), testGlyphs)
+		if got != one.want {
+			t.Errorf("%s: Width = %d, want %d", one.name, got, one.want)
+		}
+		if drawn := drawn(one.records, w, "%5", got, 20); strings.Contains(drawn, "…") {
+			t.Errorf("%s: at the width it asks for, a name is cut:\n%s", one.name, drawn)
+		}
 	}
 }

@@ -128,3 +128,20 @@ func TestNoAgentsIsNothingSelected(t *testing.T) {
 		t.Errorf("selected %q, staged %q, with no agents", l.selected, l.staged)
 	}
 }
+
+// TestAWidthThatChangedIsAskedForAtOnce: a name that came or went changes the
+// width the list asks for, and the look that found it is followed by another.
+func TestAWidthThatChangedIsAskedForAtOnce(t *testing.T) {
+	w := world(true, theList, theStandIn, at("%5", "@1"))
+	l := aList(w, placed("a-rather-long-agent-name", session.Working, socket, "%5"))
+	l.busy = true
+	l.looked(lookedMsg{world: w, desire: l.desire()})
+	if l.busy {
+		t.Error("the list looked again with nothing new to ask")
+	}
+	l.busy = true
+	l.looked(lookedMsg{world: w, desire: Desire{Staged: l.staged, Width: narrowestList}})
+	if !l.busy {
+		t.Errorf("the list asks for %d columns, the look was for %d, and it did not look again", l.desire().Width, narrowestList)
+	}
+}

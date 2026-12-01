@@ -1,19 +1,18 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 )
-
-const testListWidth = 30
 
 // said is a step as one string, which is how these tests read it.
 func said(step Step) string { return strings.Join(step.Args, " ") }
 
 func next(t *testing.T, w World, want string) (Step, bool) {
 	t.Helper()
-	return Next(w, "%1", want, testListWidth)
+	return Next(w, "%1", want, 30, 10)
 }
 
 // nothing fails if there is a step.
@@ -24,19 +23,34 @@ func nothing(t *testing.T, w World, want string) {
 	}
 }
 
-// the tab at rest: the list, and the stand-in on the stage.
+// the tab at rest: the list, 30 by 10 inside its border, floating in the top
+// right corner of a tab of 160 by 40, over the stand-in on the stage.
 var (
-	theList    = at("%1", tab).as(roleList).active()
+	theList    = at("%1", tab).as(roleList).active().sized(30, 10).inWindowOf(160, 40).floatingAt(129, 1).given(30, 10)
 	theStandIn = at("%2", tab).as(roleStandIn)
 )
 
+// TestATabWithNoStandInGetsOne, split off the list, which floats over it
+// again in the same invocation. A floating list is put back into the layout
+// first: beside a floating pane, a new one would float too. The stand-in's
+// program is the empty word: it is an empty pane, with none in it.
 func TestATabWithNoStandInGetsOne(t *testing.T) {
-	step, more := next(t, world(true, theList, at("%5", "@1")), "%5")
-	if !more || !step.Spawn || !strings.HasPrefix(said(step), "split-window -h -d -t %1") {
-		t.Fatalf("step = %q, spawn = %v", said(step), step.Spawn)
-	}
-	if command := step.Args[len(step.Args)-1]; command != "" {
-		t.Errorf("the stand-in runs %q, and is to be an empty pane, with no program in it", command)
+	split := []string{"split-window", "-h", "-d", "-t", "%1", "-P", "-F", "#{pane_id}", "", ";",
+		"break-pane", "-W", "-d", "-s", "%1", "-x", "32", "-y", "12", "-X", "128", "-Y", "0", ";",
+		"set-option", "-p", "-t", "%1", listWidthOption, "30", ";", "set-option", "-p", "-t", "%1", listHeightOption, "10"}
+	tiled := at("%1", tab).as(roleList).active().sized(160, 40).inWindowOf(160, 40)
+	for _, one := range []struct {
+		name string
+		list Pane
+		want []string
+	}{
+		{"a new tab, its list in the layout", tiled, split},
+		{"a tab whose stand-in was closed", theList, append([]string{"join-pane", "-d", "-s", "%1", "-t", "%1", ";"}, split...)},
+	} {
+		step, more := next(t, world(true, one.list, at("%5", "@1")), "%5")
+		if !more || !step.Spawn || !slices.Equal(step.Args, one.want) {
+			t.Errorf("%s: step = %q, spawn = %v", one.name, step.Args, step.Spawn)
+		}
 	}
 }
 
@@ -238,10 +252,11 @@ func TestAPaneSomebodyMovedIsLeftWhereItIs(t *testing.T) {
 
 // TestAStandInLeftBehindComesBack: the agent's pane closed while it was on the
 // stage, so the tab is the list alone and the stand-in holds a place nobody
-// will return to.
+// will return to. It comes back beside the list, which floats again over it.
 func TestAStandInLeftBehindComesBack(t *testing.T) {
 	step, more := next(t, world(true, theList, at("%2", "@1").as(roleStandIn)), "")
-	if got := said(step); !more || got != "join-pane -h -d -s %2 -t %1 ; resize-pane -t %1 -x 30" {
+	if got := said(step); !more || got != "join-pane -d -s %1 -t %1 ; join-pane -h -d -s %2 -t %1 ; "+
+		"break-pane -W -d -s %1 -x 32 -y 12 -X 128 -Y 0 ; "+writtenDown(30, 10) {
 		t.Errorf("step = %s", got)
 	}
 }
@@ -307,5 +322,57 @@ func TestLeavingSendsEverythingSomewhere(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"if-shell", "break-pane"}) {
 		t.Errorf("steps = %v; %%5 is swapped back and %%6, with no place left, gets a window", got)
+	}
+}
+
+// writtenDown is what the list writes down of the size it is given.
+func writtenDown(width, height int) string {
+	return fmt.Sprintf("set-option -p -t %%1 %s %d ; set-option -p -t %%1 %s %d", listWidthOption, width, listHeightOption, height)
+}
+
+// TestTheListFloatsInTheTopRightCorner at the size it asks, up to half the
+// tab's width and the tab's height, wherever it was put and with an agent on
+// the stage, whom resizing it does not resize; and not on a zoomed tab, where
+// it is hidden (D-146). Until somebody resizes it: then the size is theirs,
+// up to the whole tab, and is only written down, still in the corner
+// (D-147).
+func TestTheListFloatsInTheTopRightCorner(t *testing.T) {
+	placed := func(width, height int) string {
+		return fmt.Sprintf("resize-pane -t %%1 -x %d -y %d ; move-pane -t %%1 -X %d -Y 0 ; ", width+2, height+2, 160-width-2) +
+			writtenDown(width, height)
+	}
+	byHand := func(width, height int) string {
+		return writtenDown(width, height) + " ; set-option -p -t %1 " + listResizedOption + " 1"
+	}
+	theirs := theList.sized(50, 20).floatingAt(109, 1).given(50, 20).byHand()
+	onTheStage := at("%5", tab).awayFrom("%2")
+	holding := at("%2", "@1").as(roleStandIn)
+	for _, one := range []struct {
+		name          string
+		list          Pane
+		width, height int
+		want          string
+	}{
+		{"at its size, in the corner", theList, 30, 10, ""},
+		{"nothing asked", theList, 0, 0, ""},
+		{"narrower and taller", theList, 24, 14, placed(24, 14)},
+		{"wider than half the tab", theList, 100, 10, placed(80, 10)},
+		{"taller than the tab", theList, 30, 60, placed(30, 38)},
+		{"moved by hand", theList.floatingAt(40, 5), 30, 10, placed(30, 10)},
+		{"the tab grew", theList.inWindowOf(200, 40), 30, 10,
+			"resize-pane -t %1 -x 32 -y 12 ; move-pane -t %1 -X 168 -Y 0 ; " + writtenDown(30, 10)},
+		{"in the layout", at("%1", tab).as(roleList).sized(80, 40).inWindowOf(160, 40), 30, 10,
+			"break-pane -W -d -s %1 -x 32 -y 12 -X 128 -Y 0 ; " + writtenDown(30, 10)},
+		{"on a zoomed tab", theList.zoomed(), 24, 14, ""},
+		{"resized by hand", theList.sized(50, 20).floatingAt(60, 8), 30, 10, byHand(50, 20)},
+		{"its own size, whatever it asks", theirs, 24, 8, ""},
+		{"its own size, moved", theirs.floatingAt(60, 8), 24, 8, "resize-pane -t %1 -x 52 -y 22 ; move-pane -t %1 -X 108 -Y 0"},
+		{"resized by hand again", theirs.sized(120, 30), 24, 8, byHand(120, 30)},
+		{"its own size, as the tab now holds it", theirs.inWindowOf(160, 15).sized(50, 13).floatingAt(109, 1), 24, 8, ""},
+	} {
+		step, more := Next(world(true, one.list, onTheStage, holding), "%1", "%5", one.width, one.height)
+		if got := said(step); more != (one.want != "") || got != one.want {
+			t.Errorf("%s:\n step = %q\n want   %q", one.name, got, one.want)
+		}
 	}
 }

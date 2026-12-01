@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"strings"
 	"time"
 
@@ -14,14 +15,17 @@ import (
 // Rosé Pine, as the picker draws it: the four state hues mark a state and
 // nothing else, names are the neutral ramp so they read the same whatever the
 // agent is doing, and the selected row sits on overlay with a bright rose bar.
+// The list's ground is surface, a step above the stage's, so that it reads as
+// a panel of its own over the agent's screen (D-143, D-146).
 var (
-	base02 = lipgloss.Color("#26233a") // overlay — the selected row
-	base03 = lipgloss.Color("#6e6a86") // muted — the background, the keys
+	base01 = lipgloss.Color(surface)   // surface — the list's ground
+	base02 = lipgloss.Color("#26233a") // overlay — the selected row, the keys' band
+	base03 = lipgloss.Color(muted)     // muted — the background, the keys
 	base04 = lipgloss.Color("#8c88a6") // subtle — where, age
 	base05 = lipgloss.Color("#e0def4") // text — names
 	base08 = lipgloss.Color("#eb6f92") // love — needs you
 	base09 = lipgloss.Color("#f6c177") // gold — broke, and a turn gone on too long
-	base0C = lipgloss.Color("#9ccfd8") // foam — finished a turn
+	base0C = lipgloss.Color(foam)      // foam — finished a turn
 	base13 = lipgloss.Color("#fff0ee") // bright rose — the pointer
 	base14 = lipgloss.Color("#609fbb") // bright pine — working
 )
@@ -43,20 +47,36 @@ func hueOf(kernel session.Kernel) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(base04)
 }
 
-// keys is the list's last line: what it takes besides moving.
-const keys = " ⏎ type   o go to   q close"
+// surface is the list's ground. tmux paints it, as the style of the list's
+// pane, so that every cell has it, the empty ones too. muted and foam are its
+// border without the focus and with it.
+const (
+	surface = "#1f1d2e"
+	muted   = "#6e6a86"
+	foam    = "#9ccfd8"
+)
+
+// empty is the whole list when there is nothing to list.
+const empty = " no agents in this tmux server"
+
+// backgroundTitle heads the sessions with no pane to borrow (D-128).
+const backgroundTitle = "in background"
+
+// widestWait is the widest a wait is drawn: session.Ago's "59m", or "now".
+const widestWait = 3
 
 // Draw is the list, and holds only what decides where you look next (D-132):
 // per state a header in its colour, then one line per agent, its name and how
 // long it has been so; below them the sessions in the background, each
 // wearing its own state's glyph since no header says it (D-128). Where an
 // agent lives, its directory and what it said are not here: `o` goes where it
-// lives, and the stage is the agent's own screen. Scrolled to keep the cursor
-// on screen, with the keys on the last line.
+// lives, and the stage is the agent's own screen. A group's rows are packed
+// under its header and a line is left between two groups (D-145), scrolled to
+// keep the cursor on screen, with the keys on a band at the foot (D-143).
 func Draw(sections []Section, background []session.Record, selected string, glyphs session.Palette, width, height int, now time.Time) string {
 	width, height = max(width, narrowestList), max(height, 3)
 	if len(sections) == 0 && len(background) == 0 {
-		return lipgloss.NewStyle().Foreground(base04).Render(" no agents in this tmux server")
+		return lipgloss.NewStyle().Foreground(base04).Render(empty)
 	}
 
 	var lines []string
@@ -65,13 +85,7 @@ func Draw(sections []Section, background []session.Record, selected string, glyp
 		if i > 0 {
 			lines = append(lines, "")
 		}
-		// The header wears the state's own glyph, which is the kernel's: a
-		// detail's would say one agent's state for the whole group.
-		title := section.Title
-		if glyph := glyphs.For(session.Record{Kernel: section.Kernel, Rank: section.Agents[0].Record.Rank}); glyph != "" {
-			title = glyph + " " + title
-		}
-		lines = append(lines, hueOf(section.Kernel).Bold(true).Render(" "+fit(title, width-1)))
+		lines = append(lines, header(heading(section, glyphs), hueOf(section.Kernel), width))
 		for _, agent := range section.Agents {
 			if agent.Pane == selected {
 				cursor = len(lines)
@@ -83,7 +97,7 @@ func Draw(sections []Section, background []session.Record, selected string, glyp
 		if len(lines) > 0 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, lipgloss.NewStyle().Foreground(base03).Bold(true).Render(" in background"))
+		lines = append(lines, header(backgroundTitle, lipgloss.NewStyle().Foreground(base03), width))
 		for _, record := range background {
 			mark := "  "
 			if glyph := glyphs.For(session.Record{Kernel: record.Kernel, Rank: record.Rank}); glyph != "" {
@@ -93,12 +107,95 @@ func Draw(sections []Section, background []session.Record, selected string, glyp
 		}
 	}
 
-	// Two lines are kept for the keys and the gap above them.
-	room := height - 2
+	foot := footer(width)
+	room := height - len(foot)
 	top := max(0, min(cursor+2-room, len(lines)-room))
 	shown := make([]string, room)
 	copy(shown, lines[top:min(len(lines), top+room)])
-	return strings.Join(append(shown, "", lipgloss.NewStyle().Foreground(base03).Render(fit(keys, width))), "\n")
+	return strings.Join(append(shown, foot...), "\n")
+}
+
+// heading is a group's title. It wears the state's own glyph, which is the
+// kernel's: a detail's would say one agent's state for the whole group.
+func heading(section Section, glyphs session.Palette) string {
+	if glyph := glyphs.For(session.Record{Kernel: section.Kernel, Rank: section.Agents[0].Record.Rank}); glyph != "" {
+		return glyph + " " + section.Title
+	}
+	return section.Title
+}
+
+// header is a group's title in its colour, on a band of that colour across
+// the list.
+func header(title string, hue lipgloss.Style, width int) string {
+	return hue.Bold(true).Background(tinted(hue.GetForeground())).Width(width).Render(" " + fit(title, width-1))
+}
+
+// tinted is a colour a sixth of the way from the list's ground.
+func tinted(hue color.Color) color.Color {
+	r, g, b, _ := hue.RGBA()
+	gr, gg, gb, _ := base01.RGBA()
+	mix := func(hue, ground uint32) uint8 { return uint8((hue + 5*ground) / 6 >> 8) }
+	return color.RGBA{R: mix(r, gr), G: mix(g, gg), B: mix(b, gb), A: 0xff}
+}
+
+// footer is the list's last lines, a band holding what it takes besides
+// moving, right under the rows: on one line where the list is wide enough,
+// else on two (D-147).
+func footer(width int) []string {
+	band := lipgloss.NewStyle().Background(base02)
+	key, does := band.Foreground(base04), band.Foreground(base03)
+	pair := func(k, what string) string { return key.Render(k) + does.Render(" "+what) }
+	lead := does.Render(" ")
+	lines := []string{lead + pair("⏎", "type") + does.Render("   ") + pair("o", "go to") + does.Render("   ") + pair("q", "close")}
+	if lipgloss.Width(lines[0]) > width {
+		lines = []string{lead + pair("⏎", "type") + does.Render("  ") + pair("o", "go to"), lead + pair("q", "close")}
+	}
+	for i, line := range lines {
+		lines[i] = line + band.Render(strings.Repeat(" ", max(0, width-lipgloss.Width(line))))
+	}
+	return lines
+}
+
+// Width is how wide the list asks to be: as wide as its widest line, so that
+// it covers no more of the stage than it has to (D-143, D-146). A wait is
+// counted at its widest, so the width moves when a name does and not as the
+// clock does.
+func Width(sections []Section, background []session.Record, glyphs session.Palette) int {
+	widest := narrowestList
+	if len(sections) == 0 && len(background) == 0 {
+		return max(widest, lipgloss.Width(empty))
+	}
+	for _, section := range sections {
+		widest = max(widest, 1+lipgloss.Width(heading(section, glyphs)))
+		for _, agent := range section.Agents {
+			widest = max(widest, 2+lipgloss.Width(session.CleanLine(agent.Record.DisplayName()))+1+widestWait)
+		}
+	}
+	if len(background) > 0 {
+		widest = max(widest, 1+lipgloss.Width(backgroundTitle))
+	}
+	for _, record := range background {
+		widest = max(widest, 2+2+lipgloss.Width(session.CleanLine(record.DisplayName()))+1+widestWait)
+	}
+	return widest
+}
+
+// Height is how tall the list asks to be at this width: every line Draw
+// draws, the keys at its foot included, which take one more line in a list
+// too narrow for them on one (D-146).
+func Height(sections []Section, background []session.Record, width int) int {
+	if len(sections) == 0 && len(background) == 0 {
+		return 1
+	}
+	lines := 0
+	for _, section := range sections {
+		// its header, its rows, and the line before the next group
+		lines += 1 + len(section.Agents) + 1
+	}
+	if len(background) > 0 {
+		lines += 1 + len(background) + 1
+	}
+	return lines - 1 + len(footer(max(width, narrowestList)))
 }
 
 // row is one session on one line: a bar if it is selected, its name after
