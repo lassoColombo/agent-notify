@@ -209,7 +209,7 @@ func TestSomebodyOnTheStageMakesTheListItsStrip(t *testing.T) {
 	l.help, l.busy = true, true
 	l.looked(lookedMsg{world: onTheStage, desire: l.desire()})
 	desire := l.desire()
-	if !desire.Strip || desire.Height != 1 || desire.Width != StripWidth(l.sections, l.selected, l.glyphs) || l.help {
+	if !l.strip() || desire.Height != 1 || desire.Width != StripWidth(l.sections, l.selected, l.glyphs) || l.help {
 		t.Errorf("with somebody on the stage the list asks for %+v, and its keys' page is %v", desire, l.help)
 	}
 
@@ -218,7 +218,7 @@ func TestSomebodyOnTheStageMakesTheListItsStrip(t *testing.T) {
 		"nobody is on the tab":   aList(world(false, at("%1", tab).as(roleList), theStandIn, at("%5", "@1")), placed("alpha", session.Working, socket, "%5")),
 		"there is no agent":      aList(onTheStage),
 	} {
-		if other.desire().Strip {
+		if other.strip() {
 			t.Errorf("%s, and the list asks to be its strip", name)
 		}
 	}

@@ -34,7 +34,7 @@ func (t Tab) Reconcile(desire Desire) (World, error) {
 		if err != nil {
 			return World{}, err
 		}
-		step, more := Next(world, t.List, Want(world, t.List, desire), min(desire.Width, t.ListWidth), desire.Height, desire.Strip)
+		step, more := Next(world, t.List, Want(world, t.List, desire), min(desire.Width, t.ListWidth), desire.Height)
 		if !more {
 			return world, nil
 		}

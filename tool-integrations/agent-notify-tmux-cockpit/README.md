@@ -55,18 +55,12 @@ up to the tab. It grows when an agent or a longer name comes and shrinks when
 it goes. No line is left between two groups: a group ends where its thread
 does (D-150, D-152).
 
-Its place is the corner. Move it by hand and it is put back at its next
-look, and so it is when the terminal grows, which leaves a floating pane
-where it was. Its border is the one every pane of yours has, from your
+Its place is the corner and its size is its own. Move it or resize it by
+hand and it is put back at its next look (D-154), and so it is when the
+terminal grows, which leaves a floating pane where it was. Its border is the one every pane of yours has, from your
 `pane-border-style` and `pane-active-border-style`. `Alt Shift Tab` hides it and shows it again (D-148).
 
-Its size is yours once you resize it, with the mouse or with a key (D-147):
-from then on it keeps the size you left it, in the corner, whatever it
-shows, up to the whole tab. Close the tab with `q` and open it again for a
-list that fits itself.
-
-It is one line whenever the focus is on the stage (D-150), whatever size you
-gave it, and takes its size back once the focus is on it again: it hears of
+It is one line whenever the focus is on the stage (D-150), and takes its size back once the focus is on it again: it hears of
 the focus moving from a hook on the tab's window (see below), by a key or by
 the mouse. Resizing it resizes nothing under it, so the agent is not
 redrawn for it.
@@ -183,9 +177,6 @@ The options, if you want to look:
 | `@agent-notify-stand-in` | a borrowed pane | the pane holding its place |
 | `@agent-notify-home-session` | a borrowed pane | the session it came from |
 | `@agent-notify-renamed` | a borrowed pane | the window whose `automatic-rename` is off until it is back |
-| `@agent-notify-list-width`, `@agent-notify-list-height` | the list | the size it was given, inside its border |
-| `@agent-notify-list-resized` | the list | `1` once you resized it, and the size is yours |
-| `@agent-notify-list-strip` | the list | `1` while it is one line, a size that is neither written down nor taken for yours |
 
 And the hooks, each a member named `agent-notify-tab` of the hook it is on, so
 that yours are left as they are (`tmux show-hooks -g | grep agent-notify-tab`):
@@ -278,7 +269,7 @@ Under `integrations.tmux-cockpit` in `~/.config/agent-notify/config.yaml`
 | --- | --- | --- |
 | `settings.tmux` | `tmux` on PATH | where tmux is, when this process's PATH does not say (D-101) |
 | `settings.glyphs` | agent-notify-tmux's | what each state's group starts with, and its mark on one line, keyed on `kernel` |
-| `settings.list_width` | `48` | the widest the list makes itself, in columns: it is as wide as its widest line, from 20 columns up to this, and never more than half the tab; a size you set by hand is yours, whatever this says |
+| `settings.list_width` | `48` | the widest the list makes itself, in columns: it is as wide as its widest line, from 20 columns up to this, and never more than half the tab |
 | `settings.tab_name` | `agents` | the tab's window's name, which your status line shows; a tab already open keeps the old one until it is closed |
 | `settings.settle` | `120ms` | how long the cursor rests on an agent before its pane comes onto the stage, and a terminal on the tab before anything does; 30ms at least, since a shorter rest swaps every agent a held key passes |
 | `settings.colors` | Rosé Pine | the list's hues, by base24 slot, as `#rrggbb` (below) |

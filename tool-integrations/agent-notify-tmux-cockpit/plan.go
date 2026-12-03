@@ -43,9 +43,6 @@ type Desire struct {
 	// Width and Height are the list's size, inside its border, as it asks to
 	// be; 0 asks nothing.
 	Width, Height int
-	// Strip is the list asking to be its strip, one line while somebody is
-	// on the stage (D-150): a size of its own, whoever resized it by hand.
-	Strip bool
 }
 
 // Want is the pane that should be on the stage now, or none. An agent is away
@@ -64,15 +61,11 @@ func Want(world World, list string, desire Desire) string {
 // again and asks again.
 //
 // width and height are the list's size inside its border, and 0 leaves it as
-// it is. A list somebody resized by hand is the size they left it, whatever
-// it asks (D-147), unless it asks to be its strip (D-150).
-func Next(world World, list, want string, width, height int, strip bool) (Step, bool) {
+// it is.
+func Next(world World, list, want string, width, height int) (Step, bool) {
 	self, alive := world.Panes[list]
 	if !alive {
 		return Step{}, false
-	}
-	if self.ResizedByHand && !strip {
-		width, height = self.GivenWidth, self.GivenHeight
 	}
 	tab := self.Window
 
@@ -87,7 +80,7 @@ func Next(world World, list, want string, width, height int, strip bool) (Step, 
 		// An empty pane: no program runs in it, so none can die in it.
 		split := command{"split-window", "-h", "-d", "-t", list, "-P", "-F", "#{pane_id}", ""}
 		return Step{
-			Args:  besideTheList(self, block{split}, width, height, strip).argv(),
+			Args:  besideTheList(self, block{split}, width, height).argv(),
 			Spawn: true,
 			Why:   "the tab has no stand-in",
 		}, true
@@ -120,7 +113,7 @@ func Next(world World, list, want string, width, height int, strip bool) (Step, 
 		return Step{Args: commands.argv(), Why: why}, true
 	}
 
-	if step, due := floating(self, width, height, strip); due {
+	if step, due := floating(self, width, height); due {
 		return step, true
 	}
 	if len(borrowed) > 0 {
@@ -133,7 +126,7 @@ func Next(world World, list, want string, width, height int, strip bool) (Step, 
 		// it in gets its name back first, while it is still there: the stand-in
 		// may have been all that was left of it.
 		join := command{"join-pane", "-h", "-d", "-s", standIn.ID, "-t", list}
-		back := append(namingBack(world, standIn), besideTheList(self, block{join}, width, height, strip)...)
+		back := append(namingBack(world, standIn), besideTheList(self, block{join}, width, height)...)
 		return Step{Args: back.argv(), Why: fmt.Sprintf("the stand-in %s comes back to the tab", standIn.ID)}, true
 	}
 
@@ -145,92 +138,34 @@ func Next(world World, list, want string, width, height int, strip bool) (Step, 
 
 // floating is the step that floats the list in the tab's top right corner at
 // its size, over the stage (D-146), if it is anywhere else or any other size:
-// as the tab is made, after it was moved, and when the tab changes width,
-// which leaves a floating pane where it was [measured on 3.8]. Its size is
-// the one it asks until somebody resizes it by hand, and theirs after that
-// (D-147). Nothing under it is resized, so it is done with somebody on the
-// stage too. Not on a zoomed tab, where the list is hidden and reads as
-// tiled, and where `move-pane` is refused and `resize-pane` would unzoom it
-// [measured on 3.8]. A list that is its strip was given that size by this
-// program, whatever it was given before, and is not asked whether somebody
-// resized it (D-150).
-func floating(list Pane, width, height int, strip bool) (Step, bool) {
+// as the tab is made, as what it shows grows or shrinks, after somebody moved
+// or resized it, and when the tab changes width, which leaves a floating pane
+// where it was [measured on 3.8]. The size is always the one it asks, so a
+// resize by hand is undone with a move (D-154). Nothing under it is resized,
+// so it is done with somebody on the stage too. Not on a zoomed tab, where
+// the list is hidden and reads as tiled, and where `move-pane` is refused and
+// `resize-pane` would unzoom it [measured on 3.8].
+func floating(list Pane, width, height int) (Step, bool) {
 	if list.WindowZoomed {
 		return Step{}, false
 	}
-	if !list.Strip {
-		if step, byHand := resizedByHand(list); byHand {
-			return step, true
-		}
-	}
 	width, height = floatSize(list, width, height)
 	if !list.Floating {
-		return Step{Args: append(block{afloat(list, width, height)}, sized(list, width, height, strip)...).argv(),
-			Why: "the list floats over the stage"}, true
+		return Step{Args: block{afloat(list, width, height)}.argv(), Why: "the list floats over the stage"}, true
 	}
-	if list.Width == width && list.Height == height && list.Left == list.WindowWidth-width-1 && list.Top == 1 &&
-		list.Strip == strip {
-		return Step{}, false
-	}
-	return Step{Args: append(block{
-		{"resize-pane", "-t", list.ID, "-x", strconv.Itoa(width + 2), "-y", strconv.Itoa(height + 2)},
-		{"move-pane", "-t", list.ID, "-X", strconv.Itoa(list.WindowWidth - width - 2), "-Y", "0"},
-	}, sized(list, width, height, strip)...).argv(), Why: fmt.Sprintf("the list is %dx%d at %d,%d and is to be %dx%d in the corner",
-		list.Width, list.Height, list.Left, list.Top, width, height)}, true
-}
-
-// resizedByHand is the step that writes down a size somebody gave the list,
-// if it is one: a floating list that is neither the size it was given nor
-// that size as the tab now holds it, which are the two this program makes it
-// (D-147). It resizes nothing, and the list is then put back in the corner
-// at that size. A list already resized by hand is resized again the same
-// way.
-func resizedByHand(list Pane) (Step, bool) {
-	if !list.Floating || list.GivenWidth <= 0 || list.GivenHeight <= 0 {
-		return Step{}, false
-	}
-	width, height := floatSize(list, list.GivenWidth, list.GivenHeight)
-	if list.Width == list.GivenWidth && list.Height == list.GivenHeight || list.Width == width && list.Height == height {
+	if list.Width == width && list.Height == height && list.Left == list.WindowWidth-width-1 && list.Top == 1 {
 		return Step{}, false
 	}
 	return Step{Args: block{
-		{"set-option", "-p", "-t", list.ID, listWidthOption, strconv.Itoa(list.Width)},
-		{"set-option", "-p", "-t", list.ID, listHeightOption, strconv.Itoa(list.Height)},
-		{"set-option", "-p", "-t", list.ID, listResizedOption, "1"},
-	}.argv(), Why: fmt.Sprintf("the list was resized by hand to %dx%d, which is its size from now on", list.Width, list.Height)}, true
-}
-
-// sized writes down what the list is made: its strip, which leaves the size
-// it was given as it was, or that size (D-150).
-func sized(list Pane, width, height int, strip bool) block {
-	switch {
-	case strip && list.Strip:
-		return nil
-	case strip:
-		return block{{"set-option", "-p", "-t", list.ID, listStripOption, "1"}}
-	case list.Strip:
-		return append(block{{"set-option", "-p", "-u", "-t", list.ID, listStripOption}}, given(list, width, height)...)
-	}
-	return given(list, width, height)
-}
-
-// given writes down the size the list is given, which is how a size
-// somebody else gave it is told from one this program did. A size somebody
-// chose is kept as they chose it, not as the tab now holds it.
-func given(list Pane, width, height int) block {
-	if list.ResizedByHand {
-		return nil
-	}
-	return block{
-		{"set-option", "-p", "-t", list.ID, listWidthOption, strconv.Itoa(width)},
-		{"set-option", "-p", "-t", list.ID, listHeightOption, strconv.Itoa(height)},
-	}
+		{"resize-pane", "-t", list.ID, "-x", strconv.Itoa(width + 2), "-y", strconv.Itoa(height + 2)},
+		{"move-pane", "-t", list.ID, "-X", strconv.Itoa(list.WindowWidth - width - 2), "-Y", "0"},
+	}.argv(), Why: fmt.Sprintf("the list is %dx%d at %d,%d and is to be %dx%d in the corner",
+		list.Width, list.Height, list.Left, list.Top, width, height)}, true
 }
 
 // floatSize is the list's size inside its border: as it asks, or as it is
 // where it asks nothing; never wider than half the tab, nor taller than the
-// tab, which tmux lets a floating pane be [measured on 3.8]. A size somebody
-// chose by hand may be as wide as the tab.
+// tab, which tmux lets a floating pane be [measured on 3.8].
 func floatSize(list Pane, width, height int) (int, int) {
 	if width <= 0 {
 		width = list.Width
@@ -238,11 +173,7 @@ func floatSize(list Pane, width, height int) (int, int) {
 	if height <= 0 {
 		height = list.Height
 	}
-	widest := list.WindowWidth / 2
-	if list.ResizedByHand {
-		widest = list.WindowWidth - 2
-	}
-	return max(1, min(width, widest)), max(1, min(height, list.WindowHeight-2))
+	return max(1, min(width, list.WindowWidth/2)), max(1, min(height, list.WindowHeight-2))
 }
 
 // afloat lifts the list out of the tab's layout into the top right corner,
@@ -260,12 +191,12 @@ func afloat(list Pane, width, height int) command {
 // split a floating one [measured on 3.8]: the list is put back into the
 // layout first, where it is the only pane, and floated again after, all in
 // one invocation and so in one redraw.
-func besideTheList(list Pane, commands block, width, height int, strip bool) block {
+func besideTheList(list Pane, commands block, width, height int) block {
 	if list.Floating {
 		commands = append(block{{"join-pane", "-d", "-s", list.ID, "-t", list.ID}}, commands...)
 	}
 	width, height = floatSize(list, width, height)
-	return append(append(commands, afloat(list, width, height)), sized(list, width, height, strip)...)
+	return append(commands, afloat(list, width, height))
 }
 
 // borrowable is whether a pane can be put on the stage: a live pane of

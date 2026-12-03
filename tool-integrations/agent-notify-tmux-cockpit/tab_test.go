@@ -319,8 +319,8 @@ func TestAZoomedStageHidesTheListAsAgentsComeAndGo(t *testing.T) {
 // widest it is let be, with somebody on the stage too, whose agent it does
 // not resize; put back there when somebody moves it, or when the tab grows,
 // which leaves a floating pane where it was; and left as it is on a zoomed
-// tab, which hides it (D-146). Resized by hand, it keeps the size it was
-// left, whatever it asks, still in the corner (D-147).
+// tab, which hides it (D-146). Resized by hand, it is put back to the size
+// it asks (D-154).
 func TestTheListIsFloatingInTheTopRightCorner(t *testing.T) {
 	s := aScene(t)
 	tab := s.tabWindow(t)
@@ -361,12 +361,8 @@ func TestTheListIsFloatingInTheTopRightCorner(t *testing.T) {
 
 	must(t, s.tmux, "resize-pane", "-t", s.tab.List, "-x", "52", "-y", "22")
 	s.show(t, Desire{Staged: s.a, Width: 24, Height: 12})
-	if got := place(); got != "1 149,1 50x20" {
-		t.Errorf("resized by hand to 50 by 20, the list is %s", got)
-	}
-	s.show(t, Desire{Staged: s.a, Width: 30, Height: 6})
-	if got := place(); got != "1 149,1 50x20" {
-		t.Errorf("resized by hand to 50 by 20, and asking for 30 by 6, the list is %s", got)
+	if got := place(); got != "1 175,1 24x12" {
+		t.Errorf("resized by hand to 50 by 20, and asking for 24 by 12, the list is %s", got)
 	}
 
 	must(t, s.tmux, "resize-pane", "-Z", "-t", s.a)
@@ -379,8 +375,7 @@ func TestTheListIsFloatingInTheTopRightCorner(t *testing.T) {
 
 // TestTheListIsItsStripWhileSomebodyIsOnTheStage: the focus moving either
 // way wakes the list, which is how it hears of it; it is then one line in
-// the corner, and after, the size it asks again, which nobody is taken to
-// have given it by hand (D-150).
+// the corner, and after, the size it asks again (D-150).
 func TestTheListIsItsStripWhileSomebodyIsOnTheStage(t *testing.T) {
 	s := aScene(t)
 	place := func() string {
@@ -400,7 +395,7 @@ func TestTheListIsItsStripWhileSomebodyIsOnTheStage(t *testing.T) {
 	if got := typed(); got != before+1 {
 		t.Errorf("the focus went to the stage and the list was woken %d times", got-before)
 	}
-	s.show(t, Desire{Staged: s.a, Width: 17, Height: 1, Strip: true})
+	s.show(t, Desire{Staged: s.a, Width: 17, Height: 1})
 	if got := place(); got != "1 142,1 17x1" {
 		t.Errorf("the list asked to be its strip, 17 by 1, and is %s", got)
 	}
@@ -414,9 +409,6 @@ func TestTheListIsItsStripWhileSomebodyIsOnTheStage(t *testing.T) {
 	s.show(t, Desire{Staged: s.a, Width: 24, Height: 8})
 	if got := place(); got != "1 135,1 24x8" {
 		t.Errorf("back from its strip, the list asked for 24 by 8 and is %s", got)
-	}
-	if list := s.see(t).Panes[s.tab.List]; list.ResizedByHand || list.Strip {
-		t.Errorf("back from its strip, the list reads %+v", list)
 	}
 }
 
@@ -613,7 +605,7 @@ func TestATerminalComingToItsWindowFindsTheAgentThere(t *testing.T) {
 	// as it runs it
 	stale := s.see(t)
 	stale.Panes[agent] = unseen(stale.Panes[agent])
-	if step, more := Next(stale, s.tab.List, agent, 0, 0, false); !more {
+	if step, more := Next(stale, s.tab.List, agent, 0, 0); !more {
 		t.Fatal("nothing was planned on the old read")
 	} else {
 		s.tab.do(step)

@@ -6669,6 +6669,30 @@ of this section is that it prevents re-litigating.
     The name says which agent it is.
   - **The name** is text, as in the list, a cell of margin after it.
 
+- **D-154** (2026-12-03) — **The cockpit's list is always the size of what
+  it shows, and a resize by hand is undone.** *Withdraws* D-147's rule that
+  the list keeps a size somebody gave it, and with it the four options it
+  wrote on the list's pane (`@agent-notify-list-width`,
+  `@agent-notify-list-height`, `@agent-notify-list-resized`,
+  `@agent-notify-list-strip`), which D-150's strip needed only so as not to
+  be taken for a resize by hand. *Restores* D-146's "a resize by hand is
+  undone with it". *Keeps* D-147's `list_width` of 48 and its keys under
+  the rows.
+  - **Why.** Seen in use, a size kept once is a size kept for good: the
+    list was found at 43 by 4, marked as resized by hand, and no longer grew
+    as agents came. Asked for a list that fits what it shows, the user took
+    away the resize, which was only there for a list that did not fit.
+  - **What a hand resize was for is answered otherwise.** A list larger for
+    the names it cuts is `list_width`, up to half the tab; a list out of
+    the way of an agent being read is `Alt Shift Tab` (D-148), or the focus
+    on the stage, which makes it one line (D-150).
+  - **Undone, not prevented.** tmux has no way to keep a floating pane from
+    being resized by its border; the list hears of its new size, and puts
+    itself back a rest later, as a move by hand has been since D-146.
+  - **The plan no longer knows what the list shows.** Its size is a width
+    and a height, the strip's as any other, and nothing is written down
+    about it: `Next` and `Desire` lose `strip`, `Pane` its four fields.
+
 **The payload discussion of 2026-09-17 is now ratified**
  in D-10 through D-18.
 What is still marked [proposed] elsewhere — the field list of §A7.4, the event

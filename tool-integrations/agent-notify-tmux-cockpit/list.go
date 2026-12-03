@@ -183,7 +183,7 @@ func (l *list) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return l, l.looked(msg)
 	case tea.WindowSizeMsg:
 		// The list was resized, by the tab or by somebody: it looks once it
-		// has rested, and is put back to its own size (D-146).
+		// has rested, and is put back to its own size (D-154).
 		l.width, l.height = msg.Width, msg.Height
 		return l, l.woken()
 	case tea.KeyPressMsg:
@@ -335,7 +335,6 @@ func (l *list) desire() Desire {
 	desire := Desire{Staged: l.staged}
 	switch {
 	case l.strip():
-		desire.Strip = true
 		desire.Width, desire.Height = StripWidth(l.sections, l.selected, l.glyphs), 1
 	case l.help:
 		desire.Width, desire.Height = HelpWidth(), HelpHeight()
