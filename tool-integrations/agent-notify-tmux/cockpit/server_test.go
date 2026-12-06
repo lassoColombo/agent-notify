@@ -1,12 +1,14 @@
-package main
+package cockpit
 
 import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/lassoColombo/agent-notify-tmux/tmuxserver"
 )
 
-// The worlds the tests are about are written with these: a pane in a window,
+// The servers the tests are about are written with these: a pane in a window,
 // and what is then said about it.
 //
 //	at("%5", "@1")                        an ordinary pane, in session home
@@ -65,13 +67,13 @@ func (p Pane) in(id, name string) Pane {
 	return p
 }
 
-// serverPID is the pid of the server the worlds here are read from, which is
+// serverPID is the pid of the server every look here is of, which is
 // the one `placed` captures its sessions in.
 const serverPID = 42
 
-// world is these panes, with the tab's window in front or not.
-func world(tabInFront bool, panes ...Pane) World {
-	w := World{Server: serverPID, Panes: map[string]Pane{}}
+// server is these panes, with the tab's window in front or not.
+func server(tabInFront bool, panes ...Pane) Server {
+	w := Server{PID: serverPID, Panes: map[string]Pane{}}
 	for _, pane := range panes {
 		if pane.Window == tab {
 			pane.Views = slices.Clone(pane.Views)
@@ -89,14 +91,14 @@ func world(tabInFront bool, panes ...Pane) World {
 // window names itself, no window held from doing so, the window's size and
 // zoom, and the pane floating at column 7 of line 3.
 func line(fields ...string) string {
-	return strings.Join(append(fields, "42", "80", "24", "1", "", "161", "40", "0", "1", "7", "3"), separator)
+	return strings.Join(append(fields, "42", "80", "24", "1", "", "161", "40", "0", "1", "7", "3"), tmuxserver.Separator)
 }
 
 // TestALinkedWindowIsOnePaneSeenTwice: `list-panes -a` prints a pane once per
 // session its window is linked into, which is how the tab looks from its
 // hidden session and from the one showing it.
 func TestALinkedWindowIsOnePaneSeenTwice(t *testing.T) {
-	w, err := ParseWorld(strings.Join([]string{
+	w, err := ParseServer(strings.Join([]string{
 		line("%1", "@9", "1", "0", "list", "", "", "$3", "_agents", "1", "1", "0"),
 		line("%1", "@9", "1", "0", "list", "", "", "$1", "home", "4", "1", "1"),
 		line("%5", "@9", "0", "0", "", "%2", "$1", "$3", "_agents", "1", "1", "0"),
@@ -104,7 +106,7 @@ func TestALinkedWindowIsOnePaneSeenTwice(t *testing.T) {
 		line("%2", "@1", "1", "0", "stand-in", "", "", "$1", "home", "2", "0", "1"),
 	}, "\n"))
 	if err != nil {
-		t.Fatalf("ParseWorld: %v", err)
+		t.Fatalf("ParseServer: %v", err)
 	}
 	if len(w.Panes) != 3 || len(w.Panes["%1"].Views) != 2 {
 		t.Fatalf("panes = %+v", w.Panes)
@@ -115,9 +117,9 @@ func TestALinkedWindowIsOnePaneSeenTwice(t *testing.T) {
 	if got := w.Panes["%5"]; got.StandIn != "%2" || got.HomeSession != "$1" {
 		t.Errorf("the borrowed pane reads %+v", got)
 	}
-	if got := w.Panes["%2"]; w.Server != 42 || got.Width != 80 || got.Height != 24 || !got.AutoRename ||
+	if got := w.Panes["%2"]; w.PID != 42 || got.Width != 80 || got.Height != 24 || !got.AutoRename ||
 		got.WindowWidth != 161 || got.WindowHeight != 40 || got.WindowZoomed || !got.Floating || got.Left != 7 || got.Top != 3 {
-		t.Errorf("the server is %d and the stand-in reads %+v", w.Server, got)
+		t.Errorf("the server is %d and the stand-in reads %+v", w.PID, got)
 	}
 	if got := w.Where("%5"); got != "home:2" {
 		t.Errorf("a borrowed pane is where its stand-in is: got %q, want home:2", got)
@@ -129,7 +131,7 @@ func TestALinkedWindowIsOnePaneSeenTwice(t *testing.T) {
 
 func TestWhatIsNotRowsIsNotBelieved(t *testing.T) {
 	for _, answer := range []string{"", "no server running on /tmp/x", line("%1", "@9")} {
-		if _, err := ParseWorld(answer); err == nil {
+		if _, err := ParseServer(answer); err == nil {
 			t.Errorf("%q was believed", answer)
 		}
 	}
@@ -140,7 +142,7 @@ func TestWhatIsNotRowsIsNotBelieved(t *testing.T) {
 func TestNobodyLookingIsNotVisible(t *testing.T) {
 	list := at("%1", tab).as(roleList)
 	list.Views[0].Attached = 0
-	if world(true, list).Visible("%1") {
+	if server(true, list).Visible("%1") {
 		t.Error("a window no terminal is on was seen as visible")
 	}
 }
@@ -148,7 +150,7 @@ func TestNobodyLookingIsNotVisible(t *testing.T) {
 // TestAPaneIsOnScreenWhereItLives: in its own window, or in the one its
 // stand-in holds its place in; and never for being on the tab.
 func TestAPaneIsOnScreenWhereItLives(t *testing.T) {
-	w := world(true, theList,
+	w := server(true, theList,
 		at("%5", "@1"), at("%6", "@2").onScreen(),
 		at("%7", tab).awayFrom("%2"), at("%2", "@3").as(roleStandIn).onScreen(),
 		at("%8", tab).awayFrom("%3"), at("%3", "@4").as(roleStandIn),
@@ -161,7 +163,7 @@ func TestAPaneIsOnScreenWhereItLives(t *testing.T) {
 }
 
 func TestAPlaceThatIsGoneFallsBackToASessionThatIsNot(t *testing.T) {
-	w := world(true,
+	w := server(true,
 		at("%1", tab).as(roleList).in("$3", tabSession),
 		at("%5", "@1"),
 		at("%6", "@2").in("$2", "work"),
@@ -171,7 +173,7 @@ func TestAPlaceThatIsGoneFallsBackToASessionThatIsNot(t *testing.T) {
 			t.Errorf("SessionFor(%q) = %q, want %q", home, got, want)
 		}
 	}
-	alone := world(true, at("%1", tab).as(roleList).in("$3", tabSession))
+	alone := server(true, at("%1", tab).as(roleList).in("$3", tabSession))
 	if got := alone.SessionFor("$7"); got != "$3" {
 		t.Errorf("with no other session there is only the tab's: got %q", got)
 	}

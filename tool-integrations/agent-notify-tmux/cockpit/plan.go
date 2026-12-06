@@ -1,4 +1,4 @@
-package main
+package cockpit
 
 import (
 	"fmt"
@@ -26,10 +26,11 @@ import (
 // Step is one tmux invocation.
 type Step struct {
 	Args []string
-	// Spawn says Args print the id of a new stand-in, which is to be marked
-	// as one before anything else is decided.
-	Spawn bool
-	Why   string
+	// StandInFor is the tab's window when Args print the id of a new
+	// stand-in for it, which is to be marked as one (marking) before anything
+	// else is decided.
+	StandInFor string
+	Why        string
 }
 
 // Desire is what the list asks of the tab.
@@ -49,8 +50,8 @@ type Desire struct {
 // from home only while some terminal shows the tab and none shows the window
 // it lives in: when nobody is looking at the tab, or somebody is looking at
 // that window, everything is where it lives.
-func Want(world World, list string, desire Desire) string {
-	if desire.Leaving || !world.Visible(list) || world.OnScreenAtHome(desire.Staged, world.Panes[list].Window) {
+func Want(server Server, list string, desire Desire) string {
+	if desire.Leaving || !server.Visible(list) || server.OnScreenAtHome(desire.Staged, server.Panes[list].Window) {
 		return ""
 	}
 	return desire.Staged
@@ -62,32 +63,32 @@ func Want(world World, list string, desire Desire) string {
 //
 // width and height are the list's size inside its border, and 0 leaves it as
 // it is.
-func Next(world World, list, want string, width, height int) (Step, bool) {
-	self, alive := world.Panes[list]
+func Next(server Server, list, want string, width, height int) (Step, bool) {
+	self, alive := server.Panes[list]
 	if !alive {
 		return Step{}, false
 	}
 	tab := self.Window
 
-	for _, pane := range world.Borrowed() {
-		if !world.holding(pane.StandIn) {
-			return astray(world, pane, tab), true
+	for _, pane := range server.Borrowed() {
+		if !server.holding(pane.StandIn) {
+			return astray(server, pane, tab), true
 		}
 	}
 
-	standIns := world.StandIns(tab)
+	standIns := server.StandIns(tab)
 	if len(standIns) == 0 {
 		// An empty pane: no program runs in it, so none can die in it.
 		split := command{"split-window", "-h", "-d", "-t", list, "-P", "-F", "#{pane_id}", ""}
 		return Step{
-			Args:  besideTheList(self, block{split}, width, height).argv(),
-			Spawn: true,
-			Why:   "the tab has no stand-in",
+			Args:       besideTheList(self, block{split}, width, height).argv(),
+			StandInFor: tab,
+			Why:        "the tab has no stand-in",
 		}, true
 	}
 	standIn := standIns[0]
 
-	borrowed := world.Borrowed()
+	borrowed := server.Borrowed()
 	for _, extra := range standIns[1:] {
 		if !holdsAPlace(borrowed, extra.ID) {
 			return Step{Args: []string{"kill-pane", "-t", extra.ID},
@@ -103,7 +104,7 @@ func Next(world World, list, want string, width, height int) (Step, bool) {
 		why := fmt.Sprintf("%s goes home", pane.ID)
 		// The stand-in comes back to the stage, and the next agent can take it
 		// in the same invocation: one redraw of the tab rather than two.
-		if next, there := world.Panes[want]; there && len(borrowed) == 1 &&
+		if next, there := server.Panes[want]; there && len(borrowed) == 1 &&
 			pane.Window == tab && pane.StandIn == standIn.ID && borrowable(next, tab) {
 			commands = append(commands, take(next, list, standIn.ID, tab)...)
 			why += fmt.Sprintf(", and %s takes the stage", want)
@@ -126,14 +127,25 @@ func Next(world World, list, want string, width, height int) (Step, bool) {
 		// it in gets its name back first, while it is still there: the stand-in
 		// may have been all that was left of it.
 		join := command{"join-pane", "-h", "-d", "-s", standIn.ID, "-t", list}
-		back := append(namingBack(world, standIn), besideTheList(self, block{join}, width, height)...)
+		back := append(namingBack(server, standIn), besideTheList(self, block{join}, width, height)...)
 		return Step{Args: back.argv(), Why: fmt.Sprintf("the stand-in %s comes back to the tab", standIn.ID)}, true
 	}
 
-	if next, there := world.Panes[want]; there && borrowable(next, tab) {
+	if next, there := server.Panes[want]; there && borrowable(next, tab) {
 		return Step{Args: take(next, list, standIn.ID, tab).argv(), Why: fmt.Sprintf("%s takes the stage", want)}, true
 	}
 	return Step{}, false
+}
+
+// marking makes the pane tmux has just split off the tab's stand-in. The
+// window is marked again with it: a list somebody moved to another window
+// makes that one the tab. And the hooks are written for the first time, with
+// nothing borrowed yet.
+func marking(tab, list, standIn string) block {
+	return append(block{
+		{"set-option", "-p", "-t", standIn, roleOption, roleStandIn},
+		{"set-option", "-w", "-t", list, tabOption, "1"},
+	}, watching(tab, list, standIn, nil)...)
 }
 
 // floating is the step that floats the list in the tab's top right corner at
@@ -353,21 +365,21 @@ func hookOf(event string) string { return event + "[" + hookName + "]" }
 
 // forgetting takes what was written on a borrowed pane off it, and gives the
 // window it lived in its name back if that window is still there.
-func forgetting(world World, pane Pane) block {
+func forgetting(server Server, pane Pane) block {
 	return append(block{
 		{"set-option", "-p", "-u", "-t", pane.ID, standInOption},
 		{"set-option", "-p", "-u", "-t", pane.ID, homeSessionOption},
-	}, namingBack(world, pane)...)
+	}, namingBack(server, pane)...)
 }
 
 // namingBack gives back a window's naming that a borrow held off, as a
 // borrowed pane or a stand-in records it, if that window is still there.
-func namingBack(world World, pane Pane) block {
+func namingBack(server Server, pane Pane) block {
 	if pane.Renamed == "" {
 		return nil
 	}
 	back := block{{"set-option", "-p", "-u", "-t", pane.ID, renamedOption}}
-	if world.hasWindow(pane.Renamed) {
+	if server.hasWindow(pane.Renamed) {
 		back = append(back, command{"set-option", "-w", "-u", "-t", pane.Renamed, "automatic-rename"})
 	}
 	return back
@@ -378,12 +390,12 @@ func namingBack(world World, pane Pane) block {
 // was. It is never killed for that (R5). Out of the tab it goes, into a window
 // of its own in the session it came from, and from there it is an agent like
 // any other.
-func astray(world World, pane Pane, tab string) Step {
-	forget := forgetting(world, pane)
+func astray(server Server, pane Pane, tab string) Step {
+	forget := forgetting(server, pane)
 	if pane.Window != tab {
 		return Step{Args: forget.argv(), Why: fmt.Sprintf("%s was moved by somebody else, and lives where it is", pane.ID)}
 	}
-	session := world.SessionFor(pane.HomeSession)
+	session := server.SessionFor(pane.HomeSession)
 	return Step{
 		Args: append(block{{"break-pane", "-d", "-s", pane.ID, "-t", session + ":"}}, forget...).argv(),
 		Why:  fmt.Sprintf("%s lost its place, and gets a window in %s", pane.ID, session),
@@ -392,17 +404,17 @@ func astray(world World, pane Pane, tab string) Step {
 
 // Leaving is everything borrowed going home: what `restore` runs, and what
 // closing the tab runs first.
-func Leaving(world World) []Step {
+func Leaving(server Server) []Step {
 	tab := ""
-	if list, found := world.List(); found {
+	if list, found := server.List(); found {
 		tab = list.Window
 	}
 	var steps []Step
-	for _, pane := range world.Borrowed() {
-		if world.holding(pane.StandIn) {
+	for _, pane := range server.Borrowed() {
+		if server.holding(pane.StandIn) {
 			steps = append(steps, Step{Args: giveBack(pane), Why: fmt.Sprintf("%s goes home", pane.ID)})
 		} else {
-			steps = append(steps, astray(world, pane, tab))
+			steps = append(steps, astray(server, pane, tab))
 		}
 	}
 	return steps

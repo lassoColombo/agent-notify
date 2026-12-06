@@ -1,4 +1,4 @@
-# agent-notify-tmux-cockpit
+# agent-notify-tmux cockpit
 
 A tab of tmux given over to your agents. It has two panes:
 
@@ -147,7 +147,7 @@ is there.
 
 And the stage is a pane of the tab's window: `kill-window` on the tab kills
 the agent it is showing, and tmux runs nothing before a window dies that could
-save it. Close the tab with `q`, or with `agent-notify-tmux-cockpit close`,
+save it. Close the tab with `q`, or with `agent-notify-tmux cockpit close`,
 which is what the bindings below do.
 
 ## When something goes wrong
@@ -166,7 +166,7 @@ in any state comes right, and no failure takes an agent with it:
 | The agent's pane closes on the stage | The stand-in comes back to the tab from the place it was holding, and the next agent takes the stage. |
 | The session the tab was opened in is killed | The tab lives in a hidden session of its own, `_agents`, and is only linked into yours, so it is unlinked and nothing else. |
 | The hooks are wiped | The list's own look sends home what should be home, within five seconds, and the next borrow writes them again. |
-| Anything else | `agent-notify-tmux-cockpit restore` sends every borrowed pane home, with or without a tab. |
+| Anything else | `agent-notify-tmux cockpit restore` sends every borrowed pane home, with or without a tab. |
 
 The options, if you want to look:
 
@@ -192,16 +192,16 @@ stand-in in them, and taken away when the tab closes. Ones left behind by a
 tab that was killed do nothing and say nothing: every test in them names the
 window or pane it is about, and is false of all the others.
 
-`agent-notify-tmux`'s marks are options of the agent's pane, so they come onto
+The marks ([the integration's README](../README.md#the-marks)) are options of the agent's pane, so they come onto
 the stage with it: while an agent is borrowed, its glyph is on the tab's window
 in the status line, and back on its own window once it goes home.
 
 ## Commands
 
 ```
-agent-notify-tmux-cockpit open [client]   show the tab, making it if there is none; on the tab, go back
-agent-notify-tmux-cockpit close           send every agent home and close the tab
-agent-notify-tmux-cockpit restore         send every agent home
+agent-notify-tmux cockpit open [client]   show the tab, making it if there is none; on the tab, go back
+agent-notify-tmux cockpit close           send every agent home and close the tab
+agent-notify-tmux cockpit restore         send every agent home
 ```
 
 `list` is what the tab runs in its own pane, and its only program. There is
@@ -212,7 +212,7 @@ terminal has no pane to borrow, and the picker already lists everything.
 ## The tmux side
 
 ```tmux
-bind -n M-i run-shell "agent-notify-tmux-cockpit open '#{client_name}'"
+bind -n M-i run-shell "agent-notify-tmux cockpit open '#{client_name}'"
 bind -n M-Tab if -F "#{@agent-notify-tab}" { select-pane -t :.+ } { send-keys M-Tab }
 bind -n M-BTab if -F "#{@agent-notify-tab}" {
   if -F "#{||:#{window_zoomed_flag},#{!=:#{@agent-notify-tab-role},list}}" { resize-pane -Z } { resize-pane -Z -t :.+ }
@@ -250,7 +250,7 @@ usual and `Alt j/k` move between panes. And wherever you bind `kill-window`,
 tmux's own prefix `&` included, let the tab close itself instead:
 
 ```tmux
-bind & if -F "#{@agent-notify-tab}" { run-shell "agent-notify-tmux-cockpit close" } { confirm-before kill-window }
+bind & if -F "#{@agent-notify-tab}" { run-shell "agent-notify-tmux cockpit close" } { confirm-before kill-window }
 ```
 
 Two things to keep out of your configuration. A line that sets one of the
@@ -262,30 +262,33 @@ list when the focus moves between it and the stage.
 
 ## Configuration
 
-Under `integrations.tmux-cockpit` in `~/.config/agent-notify/config.yaml`
-(plan.md D-103).
+Under `integrations.tmux.settings.cockpit` in
+`~/.config/agent-notify/config.yaml` (plan.md D-103, D-155). Where tmux is
+and the glyphs are the integration's, `integrations.tmux.settings.tmux` and
+`integrations.tmux.settings.glyphs` ([its README](../README.md#configuration)):
+a group starts with its state's glyph, and its mark on one line is that glyph,
+so the marks and the tab say a state the same way.
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `settings.tmux` | `tmux` on PATH | where tmux is, when this process's PATH does not say (D-101) |
-| `settings.glyphs` | agent-notify-tmux's | what each state's group starts with, and its mark on one line, keyed on `kernel` |
-| `settings.list_width` | `48` | the widest the list makes itself, in columns: it is as wide as its widest line, from 20 columns up to this, and never more than half the tab |
-| `settings.tab_name` | `agents` | the tab's window's name, which your status line shows; a tab already open keeps the old one until it is closed |
-| `settings.settle` | `120ms` | how long the cursor rests on an agent before its pane comes onto the stage, and a terminal on the tab before anything does; 30ms at least, since a shorter rest swaps every agent a held key passes |
-| `settings.colors` | Rosé Pine | the list's hues, by base24 slot, as `#rrggbb` (below) |
-| `settings.keys` | below | the list's keys, by action (below) |
+| `cockpit.list_width` | `48` | the widest the list makes itself, in columns: it is as wide as its widest line, from 20 columns up to this, and never more than half the tab |
+| `cockpit.tab_name` | `agents` | the tab's window's name, which your status line shows; a tab already open keeps the old one until it is closed |
+| `cockpit.settle` | `120ms` | how long the cursor rests on an agent before its pane comes onto the stage, and a terminal on the tab before anything does; 30ms at least, since a shorter rest swaps every agent a held key passes |
+| `cockpit.colors` | Rosé Pine | the list's hues, by base24 slot, as `#rrggbb` (below) |
+| `cockpit.keys` | below | the list's keys, by action (below) |
 
 ```yaml
 integrations:
-  tmux-cockpit:
+  tmux:
     settings:
-      tab_name: cockpit
-      settle: 200ms
-      colors:
-        base08: "#ff6188"
-      keys:
-        go_to: [o, space]
-        close: q
+      cockpit:
+        tab_name: cockpit
+        settle: 200ms
+        colors:
+          base08: "#ff6188"
+        keys:
+          go_to: [o, space]
+          close: q
 ```
 
 The colours have the picker's slot names, so a table written for one is
@@ -327,15 +330,17 @@ so is `f12`, which the tab's hooks type to wake the list.
 | `help` | `?` | the keys in force, in place of the agents, until the next key; the foot says its key, or, with none, `choose`'s, `go_to`'s and `close`'s |
 
 A configuration the list cannot use is refused, with the key it is under, by
-every command, `close` and `restore` included: the tab does not open on it,
-and one already open is closed with `q`.
+`open` and by the list: the tab does not open on it. `close` and `restore`
+read none of the tab's table, and send every agent home whatever it says. A
+table core cannot decode, a key that is not one, stops every command of
+agent-notify-tmux, those two included.
 
 No timeout is configurable: one tmux invocation is bounded at 2s, and one that
 expires is left for the next look.
 
 ## Testing
 
-`env -u GOROOT go test ./...`. The planning, the list and the cursor's rules
+`env -u GOROOT go test ./cockpit`. The planning, the list and the cursor's rules
 are tables. Everything about tmux itself — that a swap keeps both windows'
 shapes, that the server sends an agent home with nothing of this program
 running, that an agent outlives the window it was borrowed from — runs against
@@ -344,5 +349,5 @@ of a second server as the attached terminal, and skips without tmux.
 
 ## Building
 
-`make install` at the root, like every module. It is run from a key and never
-by core: `agent-notify doctor` lists it as "yours to start".
+It is a command of `agent-notify-tmux`, and `make install` at the root builds
+it with the rest. It is run from a key and never by core (D-155).

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lassoColombo/agent-notify-tmux/tmuxserver"
 	"github.com/lassoColombo/agent-notify/session"
 )
 
@@ -38,7 +39,7 @@ func placed(name string, kernel session.Kernel, pane string) session.Record {
 }
 
 func placedIn(name string, kernel session.Kernel, socket string, server int, pane string) session.Record {
-	blob, err := json.Marshal(Captured{Server: socket + "," + strconv.Itoa(server) + ",0", Pane: pane})
+	blob, err := json.Marshal(tmuxserver.Captured{Server: socket + "," + strconv.Itoa(server) + ",0", Pane: pane})
 	if err != nil {
 		panic(err)
 	}

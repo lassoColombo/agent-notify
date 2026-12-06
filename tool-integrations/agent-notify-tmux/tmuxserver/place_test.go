@@ -1,4 +1,4 @@
-package main
+package tmuxserver
 
 import (
 	"encoding/json"
@@ -10,11 +10,11 @@ import (
 
 // TestWhatCaptureReturnsIsWhatPlaceOfReads closes the loop D-57 opened: both
 // halves — what is read out of the agent's environment, and what is read back
-// off a record — are in this program, so the join is testable: capture, encode
-// exactly as core encodes, decode exactly as the display decodes.
+// off a record — are in this package, so the join is testable: capture, encode
+// exactly as core encodes, decode exactly as the marks and the tab decode.
 func TestWhatCaptureReturnsIsWhatPlaceOfReads(t *testing.T) {
-	t.Setenv(serverVariable, "/private/tmp/tmux-501/default,4242,0")
-	t.Setenv(paneVariable, "%7")
+	t.Setenv(ServerVariable, "/private/tmp/tmux-501/default,4242,0")
+	t.Setenv(PaneVariable, "%7")
 
 	captured, err := Capture()
 	if err != nil {
@@ -30,6 +30,20 @@ func TestWhatCaptureReturnsIsWhatPlaceOfReads(t *testing.T) {
 	want := Place{Socket: "/private/tmp/tmux-501/default", Server: 4242, Pane: "%7"}
 	if !found || place != want {
 		t.Errorf("PlaceOf = %+v, %v, want %+v", place, found, want)
+	}
+}
+
+// TestTheServerIsCutFromTheRight: the socket is whatever TMUX_TMPDIR made it,
+// commas included, and the two fields after it are numbers.
+func TestTheServerIsCutFromTheRight(t *testing.T) {
+	socket, pid, sessionID, found := ServerOf("/tmp/a,b/tmux-501/default,4242,3")
+	if !found || socket != "/tmp/a,b/tmux-501/default" || pid != 4242 || sessionID != "$3" {
+		t.Errorf("ServerOf = %q %d %q %v", socket, pid, sessionID, found)
+	}
+	for _, value := range []string{"", "/tmp/x", "/tmp/x,4242", "/tmp/x,abc,0", "/tmp/x,4242,", ",4242,0", "/tmp/x,0,0"} {
+		if _, _, _, found := ServerOf(value); found {
+			t.Errorf("ServerOf(%q) found a server", value)
+		}
 	}
 }
 
@@ -81,7 +95,7 @@ func TestInterpretingIsTheCaptureReadBack(t *testing.T) {
 		t.Fatalf("Interpret: %v", err)
 	}
 	coordinates, _ := json.Marshal(interpreted)
-	place, ours := placeIn(coordinates)
+	place, ours := PlaceIn(coordinates)
 	if want := (Place{Socket: "/tmp/tmux-501/default", Server: 4242, Pane: "%12"}); !ours || place != want {
 		t.Errorf("read back %+v, %v from %s, want %+v", place, ours, coordinates, want)
 	}
@@ -98,22 +112,8 @@ func TestCoordinatesWithoutTheServerAreNotOurs(t *testing.T) {
 		`null`,
 		`"%3"`,
 	} {
-		if place, ours := placeIn(json.RawMessage(coordinates)); ours {
+		if place, ours := PlaceIn(json.RawMessage(coordinates)); ours {
 			t.Errorf("%s was read as %+v", coordinates, place)
-		}
-	}
-}
-
-// TestTheServerIsCutFromTheRight: the socket is whatever TMUX_TMPDIR made it,
-// commas included, and the two fields after it are numbers.
-func TestTheServerIsCutFromTheRight(t *testing.T) {
-	socket, pid, sessionID, found := serverOf("/tmp/a,b/tmux-501/default,4242,3")
-	if !found || socket != "/tmp/a,b/tmux-501/default" || pid != 4242 || sessionID != "$3" {
-		t.Errorf("serverOf = %q %d %q %v", socket, pid, sessionID, found)
-	}
-	for _, value := range []string{"", "/tmp/x", "/tmp/x,4242", "/tmp/x,abc,0", "/tmp/x,4242,", ",4242,0", "/tmp/x,0,0"} {
-		if _, _, _, found := serverOf(value); found {
-			t.Errorf("serverOf(%q) found a server", value)
 		}
 	}
 }

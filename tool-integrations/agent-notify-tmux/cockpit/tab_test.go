@@ -1,4 +1,4 @@
-package main
+package cockpit
 
 import (
 	"fmt"
@@ -137,17 +137,17 @@ func aScene(t *testing.T) scene {
 	return s
 }
 
-func (s scene) see(t *testing.T) World {
+func (s scene) see(t *testing.T) Server {
 	t.Helper()
-	world, err := s.tmux.Observe()
+	server, err := s.tmux.Observe()
 	if err != nil {
 		t.Fatalf("Observe: %v", err)
 	}
-	return world
+	return server
 }
 
 // show asks for a pane on the stage and returns the server as it then is.
-func (s scene) show(t *testing.T, desire Desire) World {
+func (s scene) show(t *testing.T, desire Desire) Server {
 	t.Helper()
 	if _, err := s.tab.Reconcile(desire); err != nil {
 		t.Fatalf("Reconcile: %v", err)
@@ -172,11 +172,11 @@ func (s scene) tabWindow(t *testing.T) string {
 
 func TestOpeningMakesTheTabAndPutsItInFront(t *testing.T) {
 	s := aScene(t)
-	world := s.see(t)
-	if !world.Visible(s.tab.List) {
+	server := s.see(t)
+	if !server.Visible(s.tab.List) {
 		t.Fatal("the tab was opened and nobody is looking at it")
 	}
-	if got := world.Where(s.tab.List); !strings.HasPrefix(got, "home:") {
+	if got := server.Where(s.tab.List); !strings.HasPrefix(got, "home:") {
 		t.Errorf("the tab is at %q, and was to be linked into the session it was asked from", got)
 	}
 	if must(t, s.tmux, "display-message", "-p", "-t", s.tab.List, "#{"+tabOption+"}") != "1" {
@@ -214,15 +214,15 @@ func TestOpeningOnTheTabGoesBack(t *testing.T) {
 	if err := Open(s.tmux, s.client, "agents", idle); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	world := s.see(t)
+	server := s.see(t)
 	lists := 0
-	for _, pane := range world.Panes {
+	for _, pane := range server.Panes {
 		if pane.Role == roleList {
 			lists++
 		}
 	}
-	if lists != 1 || !world.Visible(s.tab.List) || s.tabWindow(t) != before {
-		t.Errorf("%d lists, visible = %v", lists, world.Visible(s.tab.List))
+	if lists != 1 || !server.Visible(s.tab.List) || s.tabWindow(t) != before {
+		t.Errorf("%d lists, visible = %v", lists, server.Visible(s.tab.List))
 	}
 }
 
@@ -235,23 +235,23 @@ func TestTheWindowAnAgentLivesInKeepsItsShape(t *testing.T) {
 	home := must(t, s.tmux, "display-message", "-p", "-t", s.a, "#{window_id}")
 	before := s.shape(t, home)
 
-	world := s.show(t, Desire{Staged: s.a})
-	if world.Panes[s.a].Window != s.tabWindow(t) {
-		t.Fatalf("%s was asked onto the stage and is in %s", s.a, world.Panes[s.a].Window)
+	server := s.show(t, Desire{Staged: s.a})
+	if server.Panes[s.a].Window != s.tabWindow(t) {
+		t.Fatalf("%s was asked onto the stage and is in %s", s.a, server.Panes[s.a].Window)
 	}
-	if got := world.Panes[s.a]; !world.holding(got.StandIn) || world.Panes[got.StandIn].Window != home {
+	if got := server.Panes[s.a]; !server.holding(got.StandIn) || server.Panes[got.StandIn].Window != home {
 		t.Errorf("the borrowed pane says %+v", got)
 	}
 	if during := s.shape(t, home); during != before {
 		t.Errorf("the window changed shape while its agent was away:\n%s\nwas\n%s", during, before)
 	}
-	if got := world.Where(s.a); got != "home:0" {
+	if got := server.Where(s.a); got != "home:0" {
 		t.Errorf("a borrowed pane is said to be at %q", got)
 	}
 
-	world = s.show(t, Desire{})
-	if world.Panes[s.a].Window != home || len(world.Borrowed()) != 0 {
-		t.Fatalf("%s was not given back: %+v", s.a, world.Panes[s.a])
+	server = s.show(t, Desire{})
+	if server.Panes[s.a].Window != home || len(server.Borrowed()) != 0 {
+		t.Fatalf("%s was not given back: %+v", s.a, server.Panes[s.a])
 	}
 	if after := s.shape(t, home); after != before {
 		t.Errorf("the window changed shape:\n%s\nwas\n%s", after, before)
@@ -299,12 +299,12 @@ func TestAZoomedStageHidesTheListAsAgentsComeAndGo(t *testing.T) {
 	}
 
 	for _, staged := range []string{s.b, "", s.a} {
-		world := s.show(t, Desire{Staged: staged, Width: 24, Height: 8})
+		server := s.show(t, Desire{Staged: staged, Width: 24, Height: 8})
 		if got := s.shape(t, tab); got != closed {
 			t.Errorf("with %q asked onto the stage the tab is\n%s\nand was closed as\n%s", staged, got, closed)
 		}
-		stage, found := world.Stage(s.tab.List)
-		if !found || (staged != "" && stage != staged) || !world.StageFocused(s.tab.List) {
+		stage, found := server.Stage(s.tab.List)
+		if !found || (staged != "" && stage != staged) || !server.StageFocused(s.tab.List) {
 			t.Errorf("with %q asked onto the stage it holds %q (found = %v)", staged, stage, found)
 		}
 	}
@@ -415,10 +415,10 @@ func TestTheListIsItsStripWhileSomebodyIsOnTheStage(t *testing.T) {
 func TestMovingTheSelectionSendsOneHomeAndBringsTheNext(t *testing.T) {
 	s := aScene(t)
 	s.show(t, Desire{Staged: s.a})
-	world := s.show(t, Desire{Staged: s.b})
+	server := s.show(t, Desire{Staged: s.b})
 	tab := s.tabWindow(t)
-	if world.Panes[s.a].Window == tab || world.Panes[s.b].Window != tab || len(world.Borrowed()) != 1 {
-		t.Errorf("a is in %s and b in %s, with the tab %s", world.Panes[s.a].Window, world.Panes[s.b].Window, tab)
+	if server.Panes[s.a].Window == tab || server.Panes[s.b].Window != tab || len(server.Borrowed()) != 1 {
+		t.Errorf("a is in %s and b in %s, with the tab %s", server.Panes[s.a].Window, server.Panes[s.b].Window, tab)
 	}
 }
 
@@ -428,8 +428,8 @@ func TestNobodyLookingSendsEverythingHome(t *testing.T) {
 	s := aScene(t)
 	s.show(t, Desire{Staged: s.b})
 	must(t, s.tmux, "select-window", "-t", "home:0")
-	if world := s.show(t, Desire{Staged: s.b}); len(world.Borrowed()) != 0 {
-		t.Errorf("nobody is looking at the tab and %v is still away", world.Borrowed())
+	if server := s.show(t, Desire{Staged: s.b}); len(server.Borrowed()) != 0 {
+		t.Errorf("nobody is looking at the tab and %v is still away", server.Borrowed())
 	}
 }
 
@@ -438,18 +438,18 @@ func TestNobodyLookingSendsEverythingHome(t *testing.T) {
 // stage it has a window to go to.
 func TestAnAgentWhoseWindowWasKilledIsNotLost(t *testing.T) {
 	s := aScene(t)
-	world := s.show(t, Desire{Staged: s.b})
-	must(t, s.tmux, "kill-pane", "-t", world.Panes[s.b].StandIn)
+	server := s.show(t, Desire{Staged: s.b})
+	must(t, s.tmux, "kill-pane", "-t", server.Panes[s.b].StandIn)
 
-	world = s.show(t, Desire{Staged: s.b})
-	if pane, alive := world.Panes[s.b]; !alive || pane.Window != s.tabWindow(t) || !world.holding(pane.StandIn) {
+	server = s.show(t, Desire{Staged: s.b})
+	if pane, alive := server.Panes[s.b]; !alive || pane.Window != s.tabWindow(t) || !server.holding(pane.StandIn) {
 		t.Fatalf("the agent is not back on the stage with a place to return to: %+v (alive = %v)", pane, alive)
 	}
-	world = s.show(t, Desire{})
-	if pane, alive := world.Panes[s.b]; !alive || pane.Window == s.tabWindow(t) || pane.StandIn != "" {
+	server = s.show(t, Desire{})
+	if pane, alive := server.Panes[s.b]; !alive || pane.Window == s.tabWindow(t) || pane.StandIn != "" {
 		t.Errorf("the agent did not get a window of its own: %+v (alive = %v)", pane, alive)
 	}
-	if got := world.Where(s.b); !strings.HasPrefix(got, "home:") {
+	if got := server.Where(s.b); !strings.HasPrefix(got, "home:") {
 		t.Errorf("it went to %q, and came from session home", got)
 	}
 }
@@ -462,9 +462,9 @@ func TestAnAgentThatClosesOnTheStageLeavesTheTabWhole(t *testing.T) {
 	s.show(t, Desire{Staged: s.b, Width: 24, Height: 8})
 	must(t, s.tmux, "kill-pane", "-t", s.b)
 
-	world := s.show(t, Desire{Staged: s.b, Width: 24, Height: 8})
-	stage, found := world.Stage(s.tab.List)
-	if !found || world.Panes[stage].Role != roleStandIn {
+	server := s.show(t, Desire{Staged: s.b, Width: 24, Height: 8})
+	stage, found := server.Stage(s.tab.List)
+	if !found || server.Panes[stage].Role != roleStandIn {
 		t.Fatalf("the stage holds %q (found = %v), and should hold the stand-in", stage, found)
 	}
 	if place := must(t, s.tmux, "display-message", "-p", "-t", s.tab.List,
@@ -489,10 +489,10 @@ func TestAWindowWhoseAgentClosedOnTheStageGetsItsNameBack(t *testing.T) {
 	}
 	must(t, s.tmux, "kill-pane", "-t", s.a)
 
-	world := s.show(t, Desire{Staged: s.a})
-	if stage, found := world.Stage(s.tab.List); !found || world.Panes[stage].Role != roleStandIn ||
-		world.Panes[stage].Renamed != "" {
-		t.Fatalf("the stage holds %+v", world.Panes[stage])
+	server := s.show(t, Desire{Staged: s.a})
+	if stage, found := server.Stage(s.tab.List); !found || server.Panes[stage].Role != roleStandIn ||
+		server.Panes[stage].Renamed != "" {
+		t.Fatalf("the stage holds %+v", server.Panes[stage])
 	}
 	if got := must(t, s.tmux, "show-options", "-w", "-t", home, "automatic-rename"); got != "" {
 		t.Errorf("the window its agent closed in was left with %q", got)
@@ -504,9 +504,9 @@ func TestAWindowWhoseAgentClosedOnTheStageGetsItsNameBack(t *testing.T) {
 // undone.
 func TestGivingBackTwiceIsGivingBackOnce(t *testing.T) {
 	s := aScene(t)
-	world := s.show(t, Desire{Staged: s.a})
-	home := world.Panes[world.Panes[s.a].StandIn].Window
-	step := giveBack(world.Panes[s.a])
+	server := s.show(t, Desire{Staged: s.a})
+	home := server.Panes[server.Panes[s.a].StandIn].Window
+	step := giveBack(server.Panes[s.a])
 	for range 2 {
 		if _, err := s.tmux.run(step...); err != nil {
 			t.Fatalf("giving back: %v", err)
@@ -558,18 +558,18 @@ func TestLeavingTheTabSendsTheAgentHomeWithNobodyAsked(t *testing.T) {
 			s := aScene(t)
 			must(t, s.tmux, "new-session", "-d", "-s", "work", "sleep", "600")
 			home := must(t, s.tmux, "display-message", "-p", "-t", s.b, "#{window_id}")
-			if world := s.show(t, Desire{Staged: s.b}); world.Panes[s.b].Window != s.tabWindow(t) {
+			if server := s.show(t, Desire{Staged: s.b}); server.Panes[s.b].Window != s.tabWindow(t) {
 				t.Fatalf("%s did not reach the stage", s.b)
 			}
 			leave(s)
-			world := s.see(t)
-			if world.Visible(s.tab.List) {
+			server := s.see(t)
+			if server.Visible(s.tab.List) {
 				t.Fatal("the tab is still on screen")
 			}
-			if got := world.Panes[s.b]; got.Window != home || got.StandIn != "" || got.HomeSession != "" {
+			if got := server.Panes[s.b]; got.Window != home || got.StandIn != "" || got.HomeSession != "" {
 				t.Errorf("the tab was left and the agent is not home: %+v", got)
 			}
-			if stage, found := world.Stage(s.tab.List); !found || world.Panes[stage].Role != roleStandIn {
+			if stage, found := server.Stage(s.tab.List); !found || server.Panes[stage].Role != roleStandIn {
 				t.Errorf("the stage holds %q", stage)
 			}
 		})
@@ -586,22 +586,22 @@ func TestATerminalComingToItsWindowFindsTheAgentThere(t *testing.T) {
 	home := must(t, s.tmux, "display-message", "-p", "-t", agent, "#{window_id}")
 	must(t, s.tmux, "new-window", "-t", "work:", "sleep", "600")
 	viewer(t, s.tmux, "work")
-	if world := s.show(t, Desire{Staged: agent}); world.Panes[agent].Window != s.tabWindow(t) {
+	if server := s.show(t, Desire{Staged: agent}); server.Panes[agent].Window != s.tabWindow(t) {
 		t.Fatalf("%s did not reach the stage", agent)
 	}
 
 	must(t, s.tmux, "select-window", "-t", "work:"+home)
-	world := s.see(t)
-	if !world.Visible(s.tab.List) {
+	server := s.see(t)
+	if !server.Visible(s.tab.List) {
 		t.Fatal("the tab is no longer on screen in the first terminal")
 	}
-	if got := world.Panes[agent]; got.Window != home || got.StandIn != "" {
+	if got := server.Panes[agent]; got.Window != home || got.StandIn != "" {
 		t.Fatalf("a terminal came to its window and the agent is not there: %+v", got)
 	}
-	if world := s.show(t, Desire{Staged: agent}); len(world.Borrowed()) != 0 {
-		t.Errorf("the agent was taken from under the terminal looking at it: %v", world.Borrowed())
+	if server := s.show(t, Desire{Staged: agent}); len(server.Borrowed()) != 0 {
+		t.Errorf("the agent was taken from under the terminal looking at it: %v", server.Borrowed())
 	}
-	// and with a world read before the terminal came, tmux refuses the swap
+	// and with a server read before the terminal came, tmux refuses the swap
 	// as it runs it
 	stale := s.see(t)
 	stale.Panes[agent] = unseen(stale.Panes[agent])
@@ -615,8 +615,8 @@ func TestATerminalComingToItsWindowFindsTheAgentThere(t *testing.T) {
 	}
 
 	must(t, s.tmux, "select-window", "-t", "work:1")
-	if world := s.show(t, Desire{Staged: agent}); world.Panes[agent].Window != s.tabWindow(t) {
-		t.Errorf("the terminal left and the agent did not come back to the stage: %+v", world.Panes[agent])
+	if server := s.show(t, Desire{Staged: agent}); server.Panes[agent].Window != s.tabWindow(t) {
+		t.Errorf("the terminal left and the agent did not come back to the stage: %+v", server.Panes[agent])
 	}
 }
 
@@ -662,8 +662,8 @@ func TestHooksLeftBehindDoNothing(t *testing.T) {
 	s := aScene(t)
 	s.show(t, Desire{Staged: s.b})
 	must(t, s.tmux, "select-window", "-t", "home:0")
-	if world := s.see(t); len(world.Borrowed()) != 0 {
-		t.Fatalf("the agent is not home: %v", world.Borrowed())
+	if server := s.see(t); len(server.Borrowed()) != 0 {
+		t.Fatalf("the agent is not home: %v", server.Borrowed())
 	}
 	must(t, s.tmux, "set-hook", "-w", "-u", "-t", s.tabWindow(t), hookOf("window-layout-changed"))
 	must(t, s.tmux, "kill-window", "-t", s.tabWindow(t))
@@ -700,23 +700,23 @@ func TestAWindowKeepsItsNameWhileItsAgentIsOnTheStage(t *testing.T) {
 	if got := naming(); got != "" {
 		t.Fatalf("the window starts with %q", got)
 	}
-	if world := s.show(t, Desire{Staged: s.b}); world.Panes[s.b].Renamed != home {
-		t.Fatalf("the borrowed pane does not say its window's name is held: %+v", world.Panes[s.b])
+	if server := s.show(t, Desire{Staged: s.b}); server.Panes[s.b].Renamed != home {
+		t.Fatalf("the borrowed pane does not say its window's name is held: %+v", server.Panes[s.b])
 	}
 	if got := naming(); got != "automatic-rename off" {
 		t.Errorf("while its agent is away the window has %q", got)
 	}
 	must(t, s.tmux, "select-window", "-t", "home:0")
-	world := s.see(t)
-	if got := naming(); got != "" || world.Panes[s.b].Renamed != "" || !world.Panes[s.b].AutoRename {
-		t.Errorf("once its agent was home the window was left with %q: %+v", got, world.Panes[s.b])
+	server := s.see(t)
+	if got := naming(); got != "" || server.Panes[s.b].Renamed != "" || !server.Panes[s.b].AutoRename {
+		t.Errorf("once its agent was home the window was left with %q: %+v", got, server.Panes[s.b])
 	}
 
 	// and a window somebody named is not touched at all
 	must(t, s.tmux, "rename-window", "-t", home, "mine")
 	must(t, s.tmux, "select-window", "-t", "home:"+s.tabWindow(t))
-	world = s.show(t, Desire{Staged: s.b})
-	if got := world.Panes[s.b]; got.Window != s.tabWindow(t) || got.Renamed != "" || naming() != "automatic-rename off" {
+	server = s.show(t, Desire{Staged: s.b})
+	if got := server.Panes[s.b]; got.Window != s.tabWindow(t) || got.Renamed != "" || naming() != "automatic-rename off" {
 		t.Errorf("a window that was given its name: %+v, with %q", got, naming())
 	}
 	must(t, s.tmux, "select-window", "-t", "home:0")
@@ -730,16 +730,16 @@ func TestAWindowKeepsItsNameWhileItsAgentIsOnTheStage(t *testing.T) {
 // left, with nothing of this program running.
 func TestATabWhoseListIsKilledClosesItself(t *testing.T) {
 	s := aScene(t)
-	world := s.show(t, Desire{Staged: s.a})
-	standIn := world.Panes[s.a].StandIn
-	home := world.Panes[standIn].Window
+	server := s.show(t, Desire{Staged: s.a})
+	standIn := server.Panes[s.a].StandIn
+	home := server.Panes[standIn].Window
 	must(t, s.tmux, "kill-pane", "-t", s.tab.List)
 
-	world = s.see(t)
-	if got := world.Panes[s.a]; got.Window != home || got.StandIn != "" {
+	server = s.see(t)
+	if got := server.Panes[s.a]; got.Window != home || got.StandIn != "" {
 		t.Errorf("the agent was not given back: %+v", got)
 	}
-	if _, there := world.Panes[standIn]; there {
+	if _, there := server.Panes[standIn]; there {
 		t.Error("the stand-in is still there")
 	}
 	if out, err := bare(s.tmux, "has-session", "-t", "="+tabSession); err == nil {
@@ -752,19 +752,19 @@ func TestATabWhoseListIsKilledClosesItself(t *testing.T) {
 
 func TestClosingSendsEverythingHomeAndLeavesNothing(t *testing.T) {
 	s := aScene(t)
-	world := s.show(t, Desire{Staged: s.a})
-	home := world.Panes[world.Panes[s.a].StandIn].Window
+	server := s.show(t, Desire{Staged: s.a})
+	home := server.Panes[server.Panes[s.a].StandIn].Window
 	if err := Close(s.tmux, quiet); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	world = s.see(t)
-	for _, pane := range world.Panes {
+	server = s.see(t)
+	for _, pane := range server.Panes {
 		if pane.Role != "" || pane.StandIn != "" {
 			t.Errorf("%s is left over: %+v", pane.ID, pane)
 		}
 	}
-	if world.Panes[s.a].Window != home || world.Panes[s.b].ID == "" {
-		t.Errorf("the agents are not both at home: %+v", world.Panes)
+	if server.Panes[s.a].Window != home || server.Panes[s.b].ID == "" {
+		t.Errorf("the agents are not both at home: %+v", server.Panes)
 	}
 	if out, err := bare(s.tmux, "has-session", "-t", "="+tabSession); err == nil {
 		t.Errorf("the tab's session outlived the tab: %s", out)
@@ -776,23 +776,23 @@ func TestClosingSendsEverythingHomeAndLeavesNothing(t *testing.T) {
 
 func TestEnterPutsTheFocusOnTheStage(t *testing.T) {
 	s := aScene(t)
-	world, err := s.tab.Enter(Desire{Staged: s.a})
+	server, err := s.tab.Enter(Desire{Staged: s.a})
 	if err != nil {
 		t.Fatalf("Enter: %v", err)
 	}
-	if !world.Panes[s.a].Active || !world.StageFocused(s.tab.List) {
-		t.Errorf("the agent on the stage is not the tab's active pane: %+v", world.Panes[s.a])
+	if !server.Panes[s.a].Active || !server.StageFocused(s.tab.List) {
+		t.Errorf("the agent on the stage is not the tab's active pane: %+v", server.Panes[s.a])
 	}
 }
 
 // TestEnterStaysOnTheListWhenTheStageIsEmpty: the stand-in takes no keys.
 func TestEnterStaysOnTheListWhenTheStageIsEmpty(t *testing.T) {
 	s := aScene(t)
-	world, err := s.tab.Enter(Desire{})
+	server, err := s.tab.Enter(Desire{})
 	if err != nil {
 		t.Fatalf("Enter: %v", err)
 	}
-	if !world.Panes[s.tab.List].Active {
+	if !server.Panes[s.tab.List].Active {
 		t.Error("the focus went to a stand-in")
 	}
 }
@@ -909,14 +909,14 @@ func TestASessionThatClosesTakesNoAgentFromAnother(t *testing.T) {
 		t.Fatal("the other session's agent did not reach the stage")
 	}
 	must(t, s.tmux, "kill-session", "-t", "=home")
-	world := s.see(t)
-	if _, alive := world.Panes[other]; !alive {
+	server := s.see(t)
+	if _, alive := server.Panes[other]; !alive {
 		t.Fatal("killing the session the tab was shown in killed another session's agent")
 	}
-	if world = s.show(t, Desire{Staged: other}); world.Panes[other].StandIn != "" {
-		t.Errorf("nobody is looking any more and the agent is still away: %+v", world.Panes[other])
+	if server = s.show(t, Desire{Staged: other}); server.Panes[other].StandIn != "" {
+		t.Errorf("nobody is looking any more and the agent is still away: %+v", server.Panes[other])
 	}
-	if got := world.Where(other); got != "work:0" {
+	if got := server.Where(other); got != "work:0" {
 		t.Errorf("the agent went back to %q, and lives in work:0", got)
 	}
 }
@@ -930,5 +930,40 @@ func TestTheTabTakesItsName(t *testing.T) {
 	}
 	if got := must(t, tmux, "display-message", "-p", "-t", "="+tabSession+":", "#{window_name}"); got != "cockpit" {
 		t.Errorf("the tab's window is called %q", got)
+	}
+}
+
+// TestATabNameEndingInASemicolonIsTheName: tmux reads an argument that ends
+// in `;` as the end of a command [measured on 3.8], and the name is the
+// user's, who may end it in anything. The window beside what is left of an
+// old tab is named the same way.
+func TestATabNameEndingInASemicolonIsTheName(t *testing.T) {
+	tmux := aServer(t)
+	client, _ := viewer(t, tmux, "home")
+	if err := Open(tmux, client, "agents;", idle); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if got := must(t, tmux, "display-message", "-p", "-t", "="+tabSession+":", "#{window_name}"); got != "agents;" {
+		t.Errorf("the tab's window is called %q", got)
+	}
+
+	// What is left of an old tab: its session, and no list in it.
+	old := must(t, tmux, "new-window", "-d", "-t", "="+tabSession+":", "-P", "-F", "#{pane_id}", "sleep", "600")
+	server, err := tmux.Observe()
+	if err != nil {
+		t.Fatalf("Observe: %v", err)
+	}
+	list, _ := server.List()
+	must(t, tmux, "kill-pane", "-t", list.ID)
+	if _, err := create(tmux, "agents;", idle, 160, 40); err != nil {
+		t.Fatalf("a tab beside what is left of an old one: %v", err)
+	}
+	server, _ = tmux.Observe()
+	list, found := server.List()
+	if !found || list.ID == old {
+		t.Fatalf("no new tab was made: %+v", list)
+	}
+	if got := must(t, tmux, "display-message", "-p", "-t", list.ID, "#{window_name}"); got != "agents;" {
+		t.Errorf("the new tab's window is called %q", got)
 	}
 }

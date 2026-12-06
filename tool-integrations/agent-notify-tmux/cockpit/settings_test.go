@@ -1,9 +1,8 @@
-package main
+package cockpit
 
 import (
-	"os"
-	"os/exec"
-	"path/filepath"
+	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -11,32 +10,23 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"gopkg.in/yaml.v3"
 
 	"github.com/lassoColombo/agent-notify/session"
-	"github.com/lassoColombo/agent-notify/subscribe"
 )
 
-// readWith writes a config file and reads it back the way the program does,
-// through core's own locating of the file, under a root of its own so that
-// nothing in a test can reach the real one (D-69). A file that names no tmux
-// finds the one on PATH, so these skip without tmux.
+// readWith decodes a `cockpit` table as core decodes a settings table, a key
+// not declared refused, and resolves it. That the table is found under
+// `integrations.tmux.settings` is the integration's test (settings_test.go).
 func readWith(t *testing.T, body string) (Resolved, error) {
 	t.Helper()
-	if _, err := exec.LookPath("tmux"); err != nil {
-		t.Skipf("no tmux here: %v", err)
+	var given Settings
+	decoder := yaml.NewDecoder(strings.NewReader(body))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&given); err != nil && !errors.Is(err, io.EOF) {
+		return Resolved{}, err
 	}
-	given := subscribe.Integration{Name: Name, Root: t.TempDir()}
-	path, err := given.ConfigFile()
-	if err != nil {
-		t.Fatalf("ConfigFile: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-	return Read(given)
+	return Resolve(given)
 }
 
 // keptAsItWas puts the hues and the keys back when the test ends: paint and
@@ -78,21 +68,18 @@ func TestNoOpinionIsTheDefaults(t *testing.T) {
 
 func TestATableIsRead(t *testing.T) {
 	got, err := readWith(t, `
-integrations:
-  tmux-cockpit:
-    settings:
-      tab_name: cockpit
-      settle: 250ms
-      colors:
-        base01: "#0A0B0C"
-        base08: "#070809"
-      keys:
-        down: n
-        choose: [enter, space]
-        close: []
+tab_name: cockpit
+settle: 250ms
+colors:
+  base01: "#0A0B0C"
+  base08: "#070809"
+keys:
+  down: n
+  choose: [enter, space]
+  close: []
 `)
 	if err != nil {
-		t.Fatalf("Read: %v", err)
+		t.Fatalf("Resolve: %v", err)
 	}
 	if got.TabName != "cockpit" || got.Settle != 250*time.Millisecond {
 		t.Errorf("tab_name %q, settle %s", got.TabName, got.Settle)
@@ -110,19 +97,19 @@ integrations:
 // under, since the list cannot open on a configuration it cannot use.
 func TestAMistakeIsRefusedByName(t *testing.T) {
 	for _, one := range []struct{ name, settings, says string }{
-		{"a duration with no unit", "settle: 200", "settings.settle"},
-		{"a rest no key repeat outlasts", "settle: 10ms", "settings.settle"},
+		{"a duration with no unit", "settle: 200", "cockpit.settle"},
+		{"a rest no key repeat outlasts", "settle: 10ms", "cockpit.settle"},
 		{"a colour by name", "colors: { base08: red }", "base08"},
 		{"a slot the list does not paint", `colors: { base0B: "#000000" }`, "base0B"},
 		{"an action that is not one", "keys: { stage: s }", "stage"},
 		{"one key for two actions", "keys: { go_to: q }", "q is asked to be both"},
 		{"the key the hooks type", "keys: { first: f12 }", "f12"},
-		{"a name of two lines", `tab_name: "a\nb"`, "settings.tab_name"},
+		{"a name of two lines", `tab_name: "a\nb"`, "cockpit.tab_name"},
 	} {
 		t.Run(one.name, func(t *testing.T) {
-			_, err := readWith(t, "integrations:\n  tmux-cockpit:\n    settings:\n      "+one.settings+"\n")
+			_, err := readWith(t, one.settings)
 			if err == nil || !strings.Contains(err.Error(), one.says) {
-				t.Errorf("Read said %v, and was to say %q", err, one.says)
+				t.Errorf("Resolve said %v, and was to say %q", err, one.says)
 			}
 		})
 	}
@@ -137,7 +124,7 @@ func TestAHueIsSpentEverywhereItIsUsed(t *testing.T) {
 		t.Fatalf("painted base08 %s, base04 %s", base08, base04)
 	}
 	records := []session.Record{placed("alpha", session.BlockedOnYou, socket, "%5")}
-	sections := Sections(Agents(records, socket, world(true, theList, at("%5", "@1")), "%1"))
+	sections := Sections(Agents(records, socket, server(true, theList, at("%5", "@1")), "%1"))
 	if got := Draw(sections, nil, "%5", testGlyphs, 40, 10, testNow); !strings.Contains(got, "38;2;7;8;9") {
 		t.Errorf("a row that needs you does not wear the new base08:\n%q", got)
 	}
@@ -172,7 +159,7 @@ func TestTheFootSaysTheKeysInForce(t *testing.T) {
 func TestTheListDoesWhatItsKeysAsk(t *testing.T) {
 	keptAsItWas(t)
 	keymap.Down = Keys{"n"}
-	w := world(true, theList, theStandIn, at("%5", "@1"), at("%6", "@1"))
+	w := server(true, theList, theStandIn, at("%5", "@1"), at("%6", "@1"))
 	l := aList(w, placed("a", session.Working, socket, "%5"), placed("b", session.Idle, socket, "%6"))
 	l.key("j")
 	if l.index() != 0 {

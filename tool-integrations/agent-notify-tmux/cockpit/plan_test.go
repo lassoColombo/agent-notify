@@ -1,4 +1,4 @@
-package main
+package cockpit
 
 import (
 	"fmt"
@@ -10,13 +10,13 @@ import (
 // said is a step as one string, which is how these tests read it.
 func said(step Step) string { return strings.Join(step.Args, " ") }
 
-func next(t *testing.T, w World, want string) (Step, bool) {
+func next(t *testing.T, w Server, want string) (Step, bool) {
 	t.Helper()
 	return Next(w, "%1", want, 30, 10)
 }
 
 // nothing fails if there is a step.
-func nothing(t *testing.T, w World, want string) {
+func nothing(t *testing.T, w Server, want string) {
 	t.Helper()
 	if step, more := next(t, w, want); more {
 		t.Errorf("nothing was to be run, and this was: %s (%s)", said(step), step.Why)
@@ -46,15 +46,15 @@ func TestATabWithNoStandInGetsOne(t *testing.T) {
 		{"a new tab, its list in the layout", tiled, split},
 		{"a tab whose stand-in was closed", theList, append([]string{"join-pane", "-d", "-s", "%1", "-t", "%1", ";"}, split...)},
 	} {
-		step, more := next(t, world(true, one.list, at("%5", "@1")), "%5")
-		if !more || !step.Spawn || !slices.Equal(step.Args, one.want) {
-			t.Errorf("%s: step = %q, spawn = %v", one.name, step.Args, step.Spawn)
+		step, more := next(t, server(true, one.list, at("%5", "@1")), "%5")
+		if !more || step.StandInFor != tab || !slices.Equal(step.Args, one.want) {
+			t.Errorf("%s: step = %q, a stand-in for %q", one.name, step.Args, step.StandInFor)
 		}
 	}
 }
 
 func TestTheWantedPaneTakesTheStage(t *testing.T) {
-	step, more := next(t, world(true, theList, theStandIn, at("%5", "@1")), "%5")
+	step, more := next(t, server(true, theList, theStandIn, at("%5", "@1")), "%5")
 	if !more {
 		t.Fatal("nothing was run")
 	}
@@ -78,7 +78,7 @@ func TestTheWantedPaneTakesTheStage(t *testing.T) {
 // tested by tmux as it runs: the tab on screen, the pane's own window not,
 // the pane not away already.
 func TestTheWayBackIsWrittenBeforeThePaneIsTaken(t *testing.T) {
-	step, _ := next(t, world(true, theList, theStandIn, at("%5", "@1")), "%5")
+	step, _ := next(t, server(true, theList, theStandIn, at("%5", "@1")), "%5")
 	last, hooks := 0, 0
 	for i, arg := range step.Args {
 		if arg == "set-hook" {
@@ -149,7 +149,7 @@ func TestTheHooksSendTheBorrowedPaneHome(t *testing.T) {
 // take the stand-in's name, which is none. Its `automatic-rename` is held off
 // by the borrow and given back with the pane, by whoever gives it back.
 func TestAWindowKeepsItsNameWhileItsPaneIsAway(t *testing.T) {
-	step, _ := next(t, world(true, theList, theStandIn, at("%5", "@1").naming()), "%5")
+	step, _ := next(t, server(true, theList, theStandIn, at("%5", "@1").naming()), "%5")
 	got := said(step)
 	// after the swap, which tmux refuses if a pane is gone: nothing is then
 	// written on a window that nobody would come back to
@@ -163,14 +163,14 @@ func TestAWindowKeepsItsNameWhileItsPaneIsAway(t *testing.T) {
 
 	away := at("%5", tab).awayFrom("%2")
 	away.Renamed = "@1"
-	w := world(true, theList, away, at("%2", "@1").as(roleStandIn))
+	w := server(true, theList, away, at("%2", "@1").as(roleStandIn))
 	step, _ = next(t, w, "")
 	if got := said(step); !strings.Contains(got, "set-option -w -u -t @1 automatic-rename") ||
 		!strings.Contains(got, "set-option -p -u -t %5 "+renamedOption) {
 		t.Errorf("giving it back does not give the name back: %s", got)
 	}
 	// a pane whose window is gone has nothing to give a name back to
-	step, _ = next(t, world(true, theList, away), "")
+	step, _ = next(t, server(true, theList, away), "")
 	if got := said(step); strings.Contains(got, "automatic-rename") || !strings.Contains(got, "-u -t %5 "+renamedOption) {
 		t.Errorf("step = %s", got)
 	}
@@ -193,14 +193,14 @@ func TestACommandIsWrittenTwoWays(t *testing.T) {
 }
 
 func TestNothingIsRunWhenTheStageShowsWhatIsWanted(t *testing.T) {
-	nothing(t, world(true, theList, at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn)), "%5")
-	nothing(t, world(true, theList, theStandIn, at("%5", "@1")), "")
+	nothing(t, server(true, theList, at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn)), "%5")
+	nothing(t, server(true, theList, theStandIn, at("%5", "@1")), "")
 }
 
 // TestMovingTheSelectionIsOneInvocation: the agent that was on the stage goes
 // home and the next one arrives without the tab being drawn in between.
 func TestMovingTheSelectionIsOneInvocation(t *testing.T) {
-	w := world(true, theList, at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn), at("%6", "@2"))
+	w := server(true, theList, at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn), at("%6", "@2"))
 	step, more := next(t, w, "%6")
 	if !more {
 		t.Fatal("nothing was run")
@@ -213,7 +213,7 @@ func TestMovingTheSelectionIsOneInvocation(t *testing.T) {
 }
 
 func TestNobodyWantedSendsTheAgentHome(t *testing.T) {
-	w := world(true, theList, at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn), at("%6", "@2"))
+	w := server(true, theList, at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn), at("%6", "@2"))
 	step, more := next(t, w, "")
 	got := said(step)
 	if !more || !strings.Contains(got, "swap-pane -d -Z -s %2 -t %5") || strings.Contains(got, "%6") {
@@ -230,7 +230,7 @@ func TestNobodyWantedSendsTheAgentHome(t *testing.T) {
 // TestAPaneThatLostItsPlaceGetsAWindow: the window the agent lived in was
 // killed while it was on the stage. The agent is not (R5).
 func TestAPaneThatLostItsPlaceGetsAWindow(t *testing.T) {
-	w := world(true, theList, at("%5", tab).awayFrom("%2"), at("%6", "@2"))
+	w := server(true, theList, at("%5", tab).awayFrom("%2"), at("%6", "@2"))
 	step, more := next(t, w, "%5")
 	if got := said(step); !more || !strings.HasPrefix(got, "break-pane -d -s %5 -t $1: ;") ||
 		!strings.Contains(got, "-u -t %5 "+standInOption) {
@@ -246,7 +246,7 @@ func TestAPaneThatLostItsPlaceGetsAWindow(t *testing.T) {
 // TestAPaneSomebodyMovedIsLeftWhereItIs: borrowed, then taken out of the tab
 // by hand, with its stand-in gone. It lives where it was put.
 func TestAPaneSomebodyMovedIsLeftWhereItIs(t *testing.T) {
-	w := world(true, theList, theStandIn.as(""), at("%5", "@4").awayFrom("%3"))
+	w := server(true, theList, theStandIn.as(""), at("%5", "@4").awayFrom("%3"))
 	step, more := next(t, w, "")
 	if got := said(step); !more || strings.Contains(got, "break-pane") || !strings.Contains(got, "-u -t %5 "+homeSessionOption) {
 		t.Errorf("step = %s", got)
@@ -257,7 +257,7 @@ func TestAPaneSomebodyMovedIsLeftWhereItIs(t *testing.T) {
 // stage, so the tab is the list alone and the stand-in holds a place nobody
 // will return to. It comes back beside the list, which floats again over it.
 func TestAStandInLeftBehindComesBack(t *testing.T) {
-	step, more := next(t, world(true, theList, at("%2", "@1").as(roleStandIn)), "")
+	step, more := next(t, server(true, theList, at("%2", "@1").as(roleStandIn)), "")
 	if got := said(step); !more || got != "join-pane -d -s %1 -t %1 ; join-pane -h -d -s %2 -t %1 ; "+
 		"break-pane -W -d -s %1 -x 32 -y 12 -X 128 -Y 0" {
 		t.Errorf("step = %s", got)
@@ -265,7 +265,7 @@ func TestAStandInLeftBehindComesBack(t *testing.T) {
 }
 
 func TestASecondStandInHoldingNothingIsClosed(t *testing.T) {
-	w := world(true, theList, at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn), at("%3", tab).as(roleStandIn))
+	w := server(true, theList, at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn), at("%3", tab).as(roleStandIn))
 	step, more := next(t, w, "%5")
 	if got := said(step); !more || got != "kill-pane -t %3" {
 		t.Errorf("step = %s", got)
@@ -273,11 +273,11 @@ func TestASecondStandInHoldingNothingIsClosed(t *testing.T) {
 }
 
 func TestWhatCannotBeBorrowedIsNot(t *testing.T) {
-	for name, w := range map[string]World{
-		"a pane that is gone":        world(true, theList, theStandIn),
-		"a dead pane":                world(true, theList, theStandIn, at("%5", "@1").dead()),
-		"a pane in the tab's window": world(true, theList, theStandIn, at("%5", tab)),
-		"the tab's own pane":         world(true, theList, theStandIn, at("%5", "@1").as(roleStandIn).awayFrom("")),
+	for name, w := range map[string]Server{
+		"a pane that is gone":        server(true, theList, theStandIn),
+		"a dead pane":                server(true, theList, theStandIn, at("%5", "@1").dead()),
+		"a pane in the tab's window": server(true, theList, theStandIn, at("%5", tab)),
+		"the tab's own pane":         server(true, theList, theStandIn, at("%5", "@1").as(roleStandIn).awayFrom("")),
 	} {
 		if step, more := next(t, w, "%5"); more && strings.Contains(said(step), "swap-pane") {
 			t.Errorf("%s was borrowed: %s", name, said(step))
@@ -286,18 +286,18 @@ func TestWhatCannotBeBorrowedIsNot(t *testing.T) {
 }
 
 func TestAListThatIsGonePlansNothing(t *testing.T) {
-	nothing(t, world(true, at("%5", "@1")), "%5")
+	nothing(t, server(true, at("%5", "@1")), "%5")
 }
 
 // TestAnAgentIsAwayOnlyWhileTheTabIsOnScreen is the rule everything else
 // leans on.
 func TestAnAgentIsAwayOnlyWhileTheTabIsOnScreen(t *testing.T) {
-	seen, unseen := world(true, theList, theStandIn, at("%5", "@1")), world(false, theList, theStandIn, at("%5", "@1"))
-	lookedAt := world(true, theList, theStandIn, at("%5", "@1").onScreen())
-	lookedAtWhileAway := world(true, theList, at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn).onScreen())
+	seen, unseen := server(true, theList, theStandIn, at("%5", "@1")), server(false, theList, theStandIn, at("%5", "@1"))
+	lookedAt := server(true, theList, theStandIn, at("%5", "@1").onScreen())
+	lookedAtWhileAway := server(true, theList, at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn).onScreen())
 	for _, one := range []struct {
 		name   string
-		world  World
+		server Server
 		desire Desire
 		want   string
 	}{
@@ -308,14 +308,14 @@ func TestAnAgentIsAwayOnlyWhileTheTabIsOnScreen(t *testing.T) {
 		{"leaving", seen, Desire{Staged: "%5", Leaving: true}, ""},
 		{"nothing selected", seen, Desire{}, ""},
 	} {
-		if got := Want(one.world, "%1", one.desire); got != one.want {
+		if got := Want(one.server, "%1", one.desire); got != one.want {
 			t.Errorf("%s: Want = %q, want %q", one.name, got, one.want)
 		}
 	}
 }
 
 func TestLeavingSendsEverythingSomewhere(t *testing.T) {
-	w := world(true, theList,
+	w := server(true, theList,
 		at("%5", tab).awayFrom("%2"), at("%2", "@1").as(roleStandIn),
 		at("%6", tab).awayFrom("%3"),
 	)
@@ -357,7 +357,7 @@ func TestTheListFloatsInTheTopRightCorner(t *testing.T) {
 			"break-pane -W -d -s %1 -x 32 -y 12 -X 128 -Y 0"},
 		{"on a zoomed tab", theList.zoomed(), 24, 14, ""},
 	} {
-		step, more := Next(world(true, one.list, onTheStage, holding), "%1", "%5", one.width, one.height)
+		step, more := Next(server(true, one.list, onTheStage, holding), "%1", "%5", one.width, one.height)
 		if got := said(step); more != (one.want != "") || got != one.want {
 			t.Errorf("%s:\n step = %q\n want   %q", one.name, got, one.want)
 		}

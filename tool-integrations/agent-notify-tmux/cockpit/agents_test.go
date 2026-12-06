@@ -1,16 +1,17 @@
-package main
+package cockpit
 
 import (
 	"encoding/json"
 	"testing"
 
+	"github.com/lassoColombo/agent-notify-tmux/tmuxserver"
 	"github.com/lassoColombo/agent-notify/session"
 )
 
 const socket = "/tmp/tmux-501/default"
 
 func placed(name string, kernel session.Kernel, socket, pane string) session.Record {
-	blob, _ := json.Marshal(captured{Server: socket + ",42,0", Pane: pane})
+	blob, _ := json.Marshal(tmuxserver.Captured{Server: socket + ",42,0", Pane: pane})
 	return session.Record{
 		Name:            name,
 		Kernel:          kernel,
@@ -22,7 +23,7 @@ func placed(name string, kernel session.Kernel, socket, pane string) session.Rec
 // unplaced is a session whose tmux capture ran and found no server, as one in
 // Claude's background daemon is captured.
 func unplaced(name string, kernel session.Kernel) session.Record {
-	blob, _ := json.Marshal(captured{})
+	blob, _ := json.Marshal(tmuxserver.Captured{})
 	return session.Record{
 		Name:            name,
 		Kernel:          kernel,
@@ -31,7 +32,7 @@ func unplaced(name string, kernel session.Kernel) session.Record {
 	}
 }
 
-func names(agents []Agent) []string {
+func names(agents []tmuxserver.Agent) []string {
 	var names []string
 	for _, agent := range agents {
 		names = append(names, agent.Record.Name)
@@ -50,7 +51,7 @@ func TestOnlyWhatTheStageCouldShowIsListed(t *testing.T) {
 		placed("the list", session.Working, socket, "%1"),
 		{Name: "not in tmux", Kernel: session.Working},
 	}
-	w := world(true, theList,
+	w := server(true, theList,
 		at("%5", "@1"), at("%7", "@1"), at("%8", tab),
 		at("%6", tab).awayFrom("%2"), at("%2", "@3").as(roleStandIn),
 	)
@@ -64,8 +65,8 @@ func TestOnlyWhatTheStageCouldShowIsListed(t *testing.T) {
 // ids start again from %0, so a record of the old server names a pane that is
 // now somebody else's (D-126).
 func TestAServerStartedAgainIsAnotherServer(t *testing.T) {
-	w := world(true, theList, at("%5", "@1"))
-	w.Server = 4242
+	w := server(true, theList, at("%5", "@1"))
+	w.PID = 4242
 	if got := names(Agents([]session.Record{placed("before", session.Working, socket, "%5")}, socket, w, "%1")); len(got) != 0 {
 		t.Errorf("agents = %v; the record is of the server that was there before", got)
 	}
@@ -76,7 +77,7 @@ func TestTheMoreUrgentSessionKeepsAContestedPane(t *testing.T) {
 		placed("stale", session.Idle, socket, "%5"),
 		placed("blocked", session.BlockedOnYou, socket, "%5"),
 	}
-	agents := Agents(records, socket, world(true, theList, at("%5", "@1")), "%1")
+	agents := Agents(records, socket, server(true, theList, at("%5", "@1")), "%1")
 	if got := names(agents); len(got) != 1 || got[0] != "blocked" {
 		t.Errorf("agents = %v", got)
 	}
@@ -93,7 +94,7 @@ func TestSectionsGoMostUrgentFirst(t *testing.T) {
 		placed("b", session.BlockedOnYou, socket, "%6"),
 		placed("w2", session.Working, socket, "%7"),
 	}
-	w := world(true, theList, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"), at("%8", "@1"))
+	w := server(true, theList, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"), at("%8", "@1"))
 	sections := Sections(Agents(records, socket, w, "%1"))
 	var kernels []session.Kernel
 	for _, section := range sections {

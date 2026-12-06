@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lassoColombo/agent-notify-tmux/tmuxserver"
 	"github.com/lassoColombo/agent-notify/container"
 	"github.com/lassoColombo/agent-notify/session"
 )
@@ -132,7 +133,7 @@ func TestTheParseDecidesNotTheExitCode(t *testing.T) {
 	liar := Tmux{Binary: "/bin/echo", Timeout: 5 * time.Second}
 	if _, err := liar.Look(home); err == nil {
 		t.Fatal("a program that exits 0 and answers with prose was believed")
-	} else if !strings.Contains(err.Error(), "not asked for") || errors.Is(err, ErrNotThere) {
+	} else if !strings.Contains(err.Error(), "not asked for") || errors.Is(err, tmuxserver.ErrNotThere) {
 		// Something answered, so it is not a server that is not there: a
 		// render that meets it has failed, and is drawn again.
 		t.Errorf("the error does not say what happened: %v", err)
@@ -150,7 +151,7 @@ func TestAMissingServerFails(t *testing.T) {
 	defer os.RemoveAll(directory)
 	socket := filepath.Join(directory, "s")
 
-	if _, err := tmux.Look(socket); !errors.Is(err, ErrNotThere) {
+	if _, err := tmux.Look(socket); !errors.Is(err, tmuxserver.ErrNotThere) {
 		t.Fatalf("asking a server that is not there: %v, want it said to be not there", err)
 	}
 	if _, err := os.Stat(socket); err == nil {
@@ -164,7 +165,7 @@ func TestARefusalIsNotAMissingServer(t *testing.T) {
 	tmux := realTmux(t)
 	socket := aServer(t, tmux, "an-test")
 	err := tmux.Do(socket, []string{"set-option", "-p", "-t", "%999", stateOption, "working"})
-	if err == nil || errors.Is(err, ErrNotThere) {
+	if err == nil || errors.Is(err, tmuxserver.ErrNotThere) {
 		t.Errorf("a running server refusing a command: %v, want a failure that is not ErrNotThere", err)
 	}
 }
@@ -190,7 +191,7 @@ func TestARenderFailsOnlyForAServerThatIsThere(t *testing.T) {
 	}
 	moved := placedIn("alpha", session.BlockedOnYou, socket, pidOf(t, tmux, socket), pane)
 	err := display(Tmux{Binary: slow, Timeout: 300 * time.Millisecond}).Render(session.View{Sessions: []session.Record{moved}})
-	if err == nil || errors.Is(err, ErrNotThere) {
+	if err == nil || errors.Is(err, tmuxserver.ErrNotThere) {
 		t.Errorf("a server too slow to answer: %v, want the render to fail", err)
 	}
 	render(t, tmux, moved)
@@ -402,7 +403,7 @@ func TestAServerStartedAgainIsAnotherServer(t *testing.T) {
 		t.Errorf("pane %s of the new server was marked %+v for an agent of the old one", pane, got)
 	}
 
-	coordinates, _ := json.Marshal(Place{Socket: socket, Server: before, Pane: pane})
+	coordinates, _ := json.Marshal(tmuxserver.Place{Socket: socket, Server: before, Pane: pane})
 	if outcome, _ := Focus(tmux, coordinates, nil); outcome.OK || outcome.Problem != container.PlaceIsGone {
 		t.Errorf("focus on the old server's pane = %+v, want place-is-gone", outcome)
 	}

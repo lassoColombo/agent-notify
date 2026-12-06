@@ -6693,6 +6693,74 @@ of this section is that it prevents re-litigating.
     and a height, the strip's as any other, and nothing is written down
     about it: `Next` and `Desire` lose `strip`, `Pane` its four fields.
 
+- **D-155** (2026-12-06) — **The agents tab is a command of
+  agent-notify-tmux, `agent-notify-tmux cockpit`, and no module of its own.**
+  *Reverses* D-124's tab as a program of its own, and with it D-131's module,
+  binary and config table. *Keeps* "started by the user, never by core",
+  this server only, and everything D-131 kept: the options, the hook name and
+  `_agents`. Six integrations, not seven.
+  - **Why.** The two modules were one integration split in two. The tab finds
+    its agents by the `tmux` section of a record, which only agent-notify-tmux
+    writes, and read it with a copy of that program's struct and of its `$TMUX`
+    parsing, "because agent-notify-tmux is a program, not a library". A change
+    to the capture on one side would have emptied the list on the other and
+    said nothing. Two truly independent programs would have needed the tab to
+    place a session by itself, by its process up to a pane's pid: a second
+    answer to where a session lives, which D-140 refused for `o`.
+  - **What it costs, measured.** The binary core runs for the marks and the
+    focus now carries bubbletea: 7.0MB instead of 4.7MB, and a start of 8.8ms
+    against 8.4ms, which `capture-environment`, on the path the agent waits
+    on, does not notice.
+  - **Three packages.** `tmuxenv` is the two variables, as the hook captures
+    them and as a record carries them, and the only place they are read;
+    `cockpit` is the tab, whose `Main` is the command; the program itself is
+    the marks, the placing and the focus, as before.
+  - **One table.** The tab's settings are `integrations.tmux.settings.cockpit`.
+    Where tmux is and the glyphs are the integration's: the tab no longer has
+    a `tmux` or a `glyphs` of its own, so a glyph set once is the same in the
+    status line and in the list. A key the tab does not have is refused by
+    core with the rest of the table, so a typo under `cockpit` stops the
+    marks too, as a typo under `glyphs` always has.
+  - **`o` still goes through core** (D-140). It reaches aerospace that way,
+    and calling the focus inside the program would skip the window manager.
+
+- **D-156** (2026-12-06) — **What the marks, the focus and the tab each knew
+  about a tmux server is written once, in `tmuxserver`.** *Amends* D-155's
+  three packages: `tmuxenv` is renamed, and is no longer only the two
+  variables. *Reverses* the last sentence of D-149's "a mistake is refused":
+  `close` and `restore` do not read the tab's table.
+  - **Why.** D-155 made one module of two and left two of most things: two
+    ways of running tmux, each with its own `-u -S`, timeout and separator;
+    the rule for whose pane is whose, once for the marks and once for the
+    list; two readers of the attached terminals, and `latest` copied byte for
+    byte; and `$TMUX` read in four places. Each pair is the silent drift
+    D-155 was made to end.
+  - **What is in `tmuxserver`.** `Run`, the one invocation, with `ErrNotThere`
+    for a server that is not running; `Agents`, a live session for a pane of
+    one server, the more urgent of two; `Client`, its format and `Latest`;
+    `Current`, the only read of the two variables, and `Interpret` and
+    `PlaceIn` beside the `Place` they answer in. The marks' `Tmux` names a
+    server on each call, because one render paints several, and the tab's
+    holds the one it is in: two handles on one runner.
+  - **Two looks, one name.** The tab's `World` is `Server`, as the marks' is.
+    They stay two parsers: the marks ask a pane for their three options, and
+    the tab for where it is, how big, and the tab's own four; one format for
+    both would have each reading past what the other needs.
+  - **The tab is handed values.** `cockpit.Main` takes where tmux is, the
+    glyphs and its own table as the user wrote it, and each verb checks what
+    it reads: `open` and `list` the whole table, `close` and `restore`
+    nothing. D-149 let a bad table stop those two because tmux's path was in
+    it; since D-155 the path is the integration's, and a list width of 3 is
+    no reason to leave an agent away from home. A table core cannot decode
+    still stops every command.
+  - **A value that ends in `;` is escaped where it is a value**
+    (`tmuxserver.Argument`), the marks' names as before and now `tab_name`,
+    which `open` handed to tmux as the end of a command. Not in `Run`: a name
+    that is exactly `;` cannot be told there from the separator.
+  - **Not done.** The capitals in `cockpit` stay: its types are `Pane`, `Tab`
+    and `Server`, and the locals named after them are `pane`, `tab` and
+    `server`.
+
 **The payload discussion of 2026-09-17 is now ratified**
  in D-10 through D-18.
 What is still marked [proposed] elsewhere — the field list of §A7.4, the event

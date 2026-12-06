@@ -1,4 +1,4 @@
-package main
+package cockpit
 
 import (
 	"fmt"
@@ -6,17 +6,18 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lassoColombo/agent-notify-tmux/tmuxserver"
 	"github.com/lassoColombo/agent-notify/tool"
 )
 
-// World is what one tmux server holds, as one `list-panes -a` said it. It is
+// Server is what one tmux server holds, as one `list-panes -a` said it. It is
 // read afresh before anything is decided, and never remembered across a
 // decision (R17, R22).
-type World struct {
-	// Server is the server's pid, which tells it from one started again on
+type Server struct {
+	// PID is the server's process, which tells it from one started again on
 	// the same socket (D-126).
-	Server int
-	Panes  map[string]Pane
+	PID   int
+	Panes map[string]Pane
 }
 
 // Pane is one pane and what this program wrote on it.
@@ -59,40 +60,55 @@ type View struct {
 	Attached     int
 }
 
-var worldFormat = strings.Join([]string{
+var serverFormat = strings.Join([]string{
 	"#{pane_id}", "#{window_id}", "#{pane_active}", "#{pane_dead}",
 	"#{" + roleOption + "}", "#{" + standInOption + "}", "#{" + homeSessionOption + "}",
 	"#{session_id}", "#{session_name}", "#{window_index}", "#{window_active}", "#{session_attached}",
 	"#{pid}", "#{pane_width}", "#{pane_height}", "#{automatic-rename}", "#{" + renamedOption + "}",
 	"#{window_width}", "#{window_height}", "#{window_zoomed_flag}",
 	"#{pane_floating_flag}", "#{pane_left}", "#{pane_top}",
-}, separator)
+}, tmuxserver.Separator)
 
-const worldFields = 23
+const serverFields = 23
 
 // Observe asks the server what it holds.
-func (t Tmux) Observe() (World, error) {
-	out, err := t.run("list-panes", "-a", "-F", worldFormat)
+func (t Tmux) Observe() (Server, error) {
+	out, err := t.run("list-panes", "-a", "-F", serverFormat)
 	if err != nil {
-		return World{}, err
+		return Server{}, err
 	}
-	return ParseWorld(out)
+	return ParseServer(out)
 }
 
-// ParseWorld is the pure half of Observe. The parse is the test of whether the
+// Clients is every terminal attached to the server.
+func (t Tmux) Clients() ([]tmuxserver.Client, error) {
+	out, err := t.run("list-clients", "-F", tmuxserver.ClientFormat)
+	if err != nil {
+		return nil, err
+	}
+	var clients []tmuxserver.Client
+	for _, line := range strings.Split(out, "\n") {
+		if client, err := tmuxserver.ParseClient(strings.Split(line, tmuxserver.Separator)); err == nil {
+			clients = append(clients, client)
+		}
+	}
+	return clients, nil
+}
+
+// ParseServer is the pure half of Observe. The parse is the test of whether the
 // server answered: anything that is not rows of this format is not believed.
-func ParseWorld(output string) (World, error) {
-	world := World{Panes: map[string]Pane{}}
+func ParseServer(output string) (Server, error) {
+	server := Server{Panes: map[string]Pane{}}
 	for _, line := range strings.Split(output, "\n") {
 		if line == "" {
 			continue
 		}
-		fields := strings.Split(line, separator)
-		if len(fields) != worldFields || !IsPaneID(fields[0]) {
-			return World{}, fmt.Errorf("this is not what `list-panes -F` was asked to print: %q",
+		fields := strings.Split(line, tmuxserver.Separator)
+		if len(fields) != serverFields || !tmuxserver.IsPaneID(fields[0]) {
+			return Server{}, fmt.Errorf("this is not what `list-panes -F` was asked to print: %q",
 				tool.Summarise([]byte(line)))
 		}
-		pane, seen := world.Panes[fields[0]]
+		pane, seen := server.Panes[fields[0]]
 		if !seen {
 			pane = Pane{
 				ID: fields[0], Window: fields[1], Active: fields[2] == "1", Dead: fields[3] == "1",
@@ -108,27 +124,27 @@ func ParseWorld(output string) (World, error) {
 			pane.Left, _ = strconv.Atoi(fields[21])
 			pane.Top, _ = strconv.Atoi(fields[22])
 		}
-		world.Server, _ = strconv.Atoi(fields[12])
+		server.PID, _ = strconv.Atoi(fields[12])
 		index, _ := strconv.Atoi(fields[9])
 		attached, _ := strconv.Atoi(fields[11])
 		pane.Views = append(pane.Views, View{
 			SessionID: fields[7], SessionName: fields[8], WindowIndex: index,
 			WindowActive: fields[10] == "1", Attached: attached,
 		})
-		world.Panes[pane.ID] = pane
+		server.Panes[pane.ID] = pane
 	}
-	if len(world.Panes) == 0 {
+	if len(server.Panes) == 0 {
 		// A running server always has a session, and a session a pane.
-		return World{}, fmt.Errorf("no panes at all")
+		return Server{}, fmt.Errorf("no panes at all")
 	}
-	return world, nil
+	return server, nil
 }
 
 // sorted is the panes by number, so that nothing downstream depends on the
 // order a map hands them out in.
-func (w World) sorted() []Pane {
-	panes := make([]Pane, 0, len(w.Panes))
-	for _, pane := range w.Panes {
+func (s Server) sorted() []Pane {
+	panes := make([]Pane, 0, len(s.Panes))
+	for _, pane := range s.Panes {
 		panes = append(panes, pane)
 	}
 	slices.SortFunc(panes, func(a, b Pane) int { return number(a.ID) - number(b.ID) })
@@ -141,8 +157,8 @@ func number(id string) int {
 }
 
 // List is the tab's list pane, for a caller that is not the list itself.
-func (w World) List() (Pane, bool) {
-	for _, pane := range w.sorted() {
+func (s Server) List() (Pane, bool) {
+	for _, pane := range s.sorted() {
 		if pane.Role == roleList {
 			return pane, true
 		}
@@ -151,9 +167,9 @@ func (w World) List() (Pane, bool) {
 }
 
 // Borrowed is every pane that says it is away from home.
-func (w World) Borrowed() []Pane {
+func (s Server) Borrowed() []Pane {
 	var borrowed []Pane
-	for _, pane := range w.sorted() {
+	for _, pane := range s.sorted() {
 		if pane.StandIn != "" {
 			borrowed = append(borrowed, pane)
 		}
@@ -163,21 +179,21 @@ func (w World) Borrowed() []Pane {
 
 // holding is whether `standIn` is a stand-in that is still there, which is
 // what makes a borrowed pane's way home.
-func (w World) holding(standIn string) bool {
-	pane, exists := w.Panes[standIn]
+func (s Server) holding(standIn string) bool {
+	pane, exists := s.Panes[standIn]
 	return exists && pane.Role == roleStandIn
 }
 
 // StandIns is every stand-in: the one the tab works with first, then any
 // other. That one is the stand-in holding a borrowed pane's place if there is
 // one, else the one in the tab's window, else the oldest.
-func (w World) StandIns(tab string) []Pane {
+func (s Server) StandIns(tab string) []Pane {
 	named := map[string]bool{}
-	for _, pane := range w.Borrowed() {
+	for _, pane := range s.Borrowed() {
 		named[pane.StandIn] = true
 	}
 	var standIns []Pane
-	for _, pane := range w.sorted() {
+	for _, pane := range s.sorted() {
 		if pane.Role == roleStandIn {
 			standIns = append(standIns, pane)
 		}
@@ -196,8 +212,8 @@ func (w World) StandIns(tab string) []Pane {
 }
 
 // Visible is whether some terminal is showing the window `pane` is in.
-func (w World) Visible(pane string) bool {
-	for _, view := range w.Panes[pane].Views {
+func (s Server) Visible(pane string) bool {
+	for _, view := range s.Panes[pane].Views {
 		if view.Attached > 0 && view.WindowActive {
 			return true
 		}
@@ -209,20 +225,20 @@ func (w World) Visible(pane string) bool {
 // in: its own, or the one its stand-in holds its place in while it is away.
 // Such a pane is not borrowed, and one that is goes back: nothing is taken
 // from under a terminal that is looking at it.
-func (w World) OnScreenAtHome(pane, tab string) bool {
-	at, exists := w.Panes[pane]
+func (s Server) OnScreenAtHome(pane, tab string) bool {
+	at, exists := s.Panes[pane]
 	if !exists {
 		return false
 	}
-	if standIn, away := w.Panes[at.StandIn]; away {
+	if standIn, away := s.Panes[at.StandIn]; away {
 		at = standIn
 	}
-	return at.Window != tab && w.Visible(at.ID)
+	return at.Window != tab && s.Visible(at.ID)
 }
 
 // hasWindow is whether a window is still there.
-func (w World) hasWindow(window string) bool {
-	for _, pane := range w.Panes {
+func (s Server) hasWindow(window string) bool {
+	for _, pane := range s.Panes {
 		if pane.Window == window {
 			return true
 		}
@@ -233,9 +249,9 @@ func (w World) hasWindow(window string) bool {
 // Where is `session:window` for a pane, as a person would say it. A borrowed
 // pane is where its stand-in is, which is where it lives; and of the sessions
 // a window is linked into, the tab's own hidden one is the last choice.
-func (w World) Where(pane string) string {
-	at := w.Panes[pane]
-	if standIn, away := w.Panes[at.StandIn]; away {
+func (s Server) Where(pane string) string {
+	at := s.Panes[pane]
+	if standIn, away := s.Panes[at.StandIn]; away {
 		at = standIn
 	}
 	if len(at.Views) == 0 {
@@ -254,9 +270,9 @@ func (w World) Where(pane string) string {
 // SessionFor is the session to give a pane a window in, when the place it was
 // borrowed from is gone: the session it came from if that is still there, else
 // any that is not the tab's own.
-func (w World) SessionFor(home string) string {
+func (s Server) SessionFor(home string) string {
 	fallback, hidden := "", ""
-	for _, pane := range w.sorted() {
+	for _, pane := range s.sorted() {
 		for _, view := range pane.Views {
 			switch {
 			case view.SessionID == home:
@@ -276,10 +292,10 @@ func (w World) SessionFor(home string) string {
 
 // Stage is the pane the list floats over, the whole tab: the borrowed one, or
 // the stand-in while nothing is.
-func (w World) Stage(list string) (string, bool) {
-	tab := w.Panes[list].Window
+func (s Server) Stage(list string) (string, bool) {
+	tab := s.Panes[list].Window
 	stage, found := "", false
-	for _, pane := range w.sorted() {
+	for _, pane := range s.sorted() {
 		if pane.Window != tab {
 			continue
 		}
@@ -295,6 +311,6 @@ func (w World) Stage(list string) (string, bool) {
 
 // StageFocused is whether somebody is on the stage: a terminal shows the tab,
 // and the list is not its active pane.
-func (w World) StageFocused(list string) bool {
-	return w.Visible(list) && !w.Panes[list].Active
+func (s Server) StageFocused(list string) bool {
+	return s.Visible(list) && !s.Panes[list].Active
 }

@@ -25,6 +25,11 @@ two environment variables and drive the same tool. Marks without focus is a
 configuration, not a separate install: leave `tmux` out of `containers` and
 nothing will ever ask it to move you.
 
+The same program is the agents tab, `agent-notify-tmux cockpit`: a tab of
+tmux that lists this server's agents and borrows the selected one's pane onto
+its stage. It is started from a key and never by core, and it has a README
+of its own, [cockpit/README.md](cockpit/README.md) (D-155).
+
 Core runs it. There is no daemon: the hook runs `capture-environment` inside
 the agent, the session-watcher runs `render` when something a mark shows moves
 and `interpret-environment` once per capture, and `agent-notify focus-session`
@@ -86,9 +91,9 @@ lose a character. `q/h` doubles every `#`, and the name is drawn as itself.
 **Nothing is written on a window, and that is the design** (D-126). What a
 window shows is looped out of the panes it holds while tmux draws it, and a
 pane's options go wherever the pane goes. So a pane moved with `break-pane`,
-`join-pane` or `swap-pane` — or borrowed onto the stage of
-`agent-notify-tmux-cockpit`'s tab — takes its glyph with it at once, and the
-window it left shows nothing of it, with no render in between. A mark computed
+`join-pane` or `swap-pane` — or borrowed onto the stage of the agents tab —
+takes its glyph with it at once, and the window it left shows nothing of it,
+with no render in between. A mark computed
 for a window by this program would be right only until the next move, and
 nothing would wake it to put it right.
 
@@ -128,7 +133,8 @@ Everything of this program's lives under `integrations.tmux` in
 | --- | --- | --- |
 | `integrations.tmux.enabled` | `true` | `false` leaves the binary on PATH and stops core running it (D-102) |
 | `integrations.tmux.settings.tmux` | `tmux` on PATH | where tmux is, when this process's PATH does not say (D-101) |
-| `integrations.tmux.settings.glyphs` | Nerd Font marks, one per state | what each state looks like, keyed on `kernel` or `kernel/detail` |
+| `integrations.tmux.settings.glyphs` | Nerd Font marks, one per state | what each state looks like, keyed on `kernel` or `kernel/detail`; the agents tab draws from it too |
+| `integrations.tmux.settings.cockpit` | | the agents tab's own table ([cockpit/README.md](cockpit/README.md#configuration)) |
 
 A settings key nobody declared is refused by name. No timeout is configurable:
 one tmux invocation is bounded at 2s, and on expiry a render fails, to be

@@ -1,4 +1,4 @@
-package main
+package cockpit
 
 import (
 	"fmt"
@@ -24,6 +24,9 @@ type Showing struct {
 	Title string
 	Lines []string
 }
+
+// nobody is the stand-in's title while it says nothing.
+const nobody = "no agent"
 
 // Frame is a stand-in of this size saying this, as the bytes a program in the
 // pane would have printed: the title on the pane, the lines in the middle of

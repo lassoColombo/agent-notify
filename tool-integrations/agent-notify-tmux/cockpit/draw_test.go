@@ -1,4 +1,4 @@
-package main
+package cockpit
 
 import (
 	"fmt"
@@ -18,7 +18,7 @@ var (
 )
 
 // drawn is the list for these records, as plain text.
-func drawn(records []session.Record, w World, selected string, width, height int) string {
+func drawn(records []session.Record, w Server, selected string, width, height int) string {
 	sections := Sections(Agents(records, socket, w, "%1"))
 	return ansi.Strip(Draw(sections, Background(records), selected, testGlyphs, width, height, testNow))
 }
@@ -26,7 +26,7 @@ func drawn(records []session.Record, w World, selected string, width, height int
 // TestEveryFieldTheListReadsIsOneItWakesFor asks the renderer what it reads
 // rather than trusting the list of names (D-72, D-73).
 func TestEveryFieldTheListReadsIsOneItWakesFor(t *testing.T) {
-	w := world(true, theList, theStandIn, at("%5", "@1"))
+	w := server(true, theList, theStandIn, at("%5", "@1"))
 	inAPane := placed("alpha", session.Working, socket, "%5")
 	inTheBackground := unplaced("beta", session.Working)
 	for _, base := range []session.Record{inAPane, inTheBackground} {
@@ -50,7 +50,7 @@ func TestTheBackgroundIsDrawnBelowAndNeverSelected(t *testing.T) {
 	away := unplaced("away", session.BlockedOnYou)
 	away.Cwd = "/Users/somebody/projects/cybergon"
 	got := drawn([]session.Record{away, placed("alpha", session.Working, socket, "%5")},
-		world(true, theList, at("%5", "@1")), "%5", 40, 20)
+		server(true, theList, at("%5", "@1")), "%5", 40, 20)
 	agent, background := strings.Index(got, "alpha"), strings.Index(got, "╌ in background ╌")
 	if agent < 0 || background < agent {
 		t.Errorf("the background is not a group of its own below the agents:\n%s", got)
@@ -60,7 +60,7 @@ func TestTheBackgroundIsDrawnBelowAndNeverSelected(t *testing.T) {
 		t.Errorf("a background row does not say its state and its name, with no key:\n%s", got)
 	}
 
-	alone := drawn([]session.Record{away}, world(true, theList), "", 40, 20)
+	alone := drawn([]session.Record{away}, server(true, theList), "", 40, 20)
 	if strings.Contains(alone, "▸") || strings.Contains(alone, " 1 ") || strings.Contains(alone, "no agents") {
 		t.Errorf("with nothing else listed, the background is not drawn as it is, unselected:\n%s", alone)
 	}
@@ -74,14 +74,14 @@ func TestARowIsItsNameAndItsWait(t *testing.T) {
 	record.Cwd = "/Users/somebody/projects/agent-notify"
 	record.Message = "Claude needs your permission to use Bash"
 	record.StateSince = testNow.Add(-90 * time.Second)
-	got := drawn([]session.Record{record}, world(true, theList, at("%5", "@1")), "%5", 40, 20)
+	got := drawn([]session.Record{record}, server(true, theList, at("%5", "@1")), "%5", 40, 20)
 	lines := strings.Split(got, "\n")
 	glyph := testGlyphs.For(session.Record{Kernel: session.BlockedOnYou, Rank: session.BlockedOnYou.Rank()})
 	if !strings.HasPrefix(lines[0], " "+glyph+" 1 alpha") || !strings.HasSuffix(lines[0], " 1m ") || !strings.Contains(lines[len(lines)-1], "? keys") {
 		t.Errorf("not one line for the agent, its glyph and its key before its name, and the keys under it:\n%s", got)
 	}
 	idle := placed("beta", session.Idle, socket, "%6")
-	first := strings.Split(drawn([]session.Record{idle}, world(true, theList, at("%6", "@1")), "%6", 40, 20), "\n")[0]
+	first := strings.Split(drawn([]session.Record{idle}, server(true, theList, at("%6", "@1")), "%6", 40, 20), "\n")[0]
 	if !strings.HasPrefix(first, "   1 beta") {
 		t.Errorf("a row of a state with no glyph reads %q, and is to keep the glyphs' column", first)
 	}
@@ -101,7 +101,7 @@ func TestATurnThatRunsLongIsMarked(t *testing.T) {
 	waitOf := func(since time.Duration) string {
 		record := placed("alpha", session.Working, socket, "%5")
 		record.StateSince = testNow.Add(-since)
-		sections := Sections(Agents([]session.Record{record}, socket, world(true, theList, at("%5", "@1")), "%1"))
+		sections := Sections(Agents([]session.Record{record}, socket, server(true, theList, at("%5", "@1")), "%1"))
 		return Draw(sections, nil, "", testGlyphs, 40, 10, testNow)
 	}
 	gold := "\x1b[38;2;246;193;119m"
@@ -117,7 +117,7 @@ func TestATurnThatRunsLongIsMarked(t *testing.T) {
 func TestNoLineIsWiderThanTheList(t *testing.T) {
 	record := placed(strings.Repeat("a very long name ", 6), session.Working, socket, "%5")
 	record.Cwd = "/" + strings.Repeat("deep", 20)
-	for _, line := range strings.Split(drawn([]session.Record{record}, world(true, theList, at("%5", "@1")), "%5", 24, 20), "\n") {
+	for _, line := range strings.Split(drawn([]session.Record{record}, server(true, theList, at("%5", "@1")), "%5", 24, 20), "\n") {
 		if width := ansi.StringWidth(line); width > 24 {
 			t.Errorf("%q is %d cells wide in a list of 24", line, width)
 		}
@@ -128,7 +128,7 @@ func TestNoLineIsWiderThanTheList(t *testing.T) {
 // escape sequence in one is somebody else's bytes on their way to a terminal.
 func TestANameCannotDrawOutsideItsRow(t *testing.T) {
 	record := placed("al\x1b[2Jpha\nbeta", session.Working, socket, "%5")
-	sections := Sections(Agents([]session.Record{record}, socket, world(true, theList, at("%5", "@1")), "%1"))
+	sections := Sections(Agents([]session.Record{record}, socket, server(true, theList, at("%5", "@1")), "%1"))
 	got := Draw(sections, nil, "%5", testGlyphs, 40, 20, testNow)
 	if strings.Contains(got, "\x1b[2J") || strings.Count(ansi.Strip(got), "\n") != 19 {
 		t.Errorf("the name reached the screen as it was written: %q", got)
@@ -145,7 +145,7 @@ func TestTheCursorStaysOnScreen(t *testing.T) {
 		records = append(records, record)
 		panes = append(panes, at(id, "@1"))
 	}
-	w := world(true, panes...)
+	w := server(true, panes...)
 	selected := Flatten(Sections(Agents(records, socket, w, "%1")))[11]
 	got := drawn(records, w, selected.Pane, 40, 10)
 	if lines := strings.Split(got, "\n"); len(lines) != 10 || !strings.Contains(got, "▸ "+selected.Record.Name) {
@@ -154,7 +154,7 @@ func TestTheCursorStaysOnScreen(t *testing.T) {
 }
 
 func TestAnEmptyListSaysSo(t *testing.T) {
-	if got := drawn(nil, world(true, theList), "", 40, 10); !strings.Contains(got, "no agents") {
+	if got := drawn(nil, server(true, theList), "", 40, 10); !strings.Contains(got, "no agents") {
 		t.Errorf("an empty list draws %q", got)
 	}
 }
@@ -187,7 +187,7 @@ func TestAGroupIsItsThread(t *testing.T) {
 		placed("delta", session.Working, socket, "%8"),
 		placed("gamma", session.Idle, socket, "%7"),
 	}
-	w := world(true, theList, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"), at("%8", "@1"))
+	w := server(true, theList, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"), at("%8", "@1"))
 	lines := strings.Split(drawn(records, w, "%5", 40, 40), "\n")
 	glyph := testGlyphs.For(session.Record{Kernel: session.Working, Rank: session.Working.Rank()})
 	want := []string{" " + glyph + " 1 ", " │ 2 ", " ╰ 3 ", "   4 gamma"}
@@ -206,7 +206,7 @@ func TestAGroupIsItsThread(t *testing.T) {
 // else on it, the keys at the foot included (D-152).
 func TestTheThreadIsTheStatesColour(t *testing.T) {
 	records := []session.Record{placed("alpha", session.BlockedOnYou, socket, "%5"), placed("beta", session.BlockedOnYou, socket, "%6")}
-	sections := Sections(Agents(records, socket, world(true, theList, at("%5", "@1"), at("%6", "@1")), "%1"))
+	sections := Sections(Agents(records, socket, server(true, theList, at("%5", "@1"), at("%6", "@1")), "%1"))
 	lines := strings.Split(Draw(sections, nil, "%5", testGlyphs, 40, 3, testNow), "\n")
 	overlay := "48;2;38;35;58m"
 	if !strings.HasPrefix(lines[0], "\x1b["+overlay+" ") || !strings.Contains(lines[0], "38;2;235;111;146;"+overlay) ||
@@ -225,7 +225,7 @@ func TestTheThreadIsTheStatesColour(t *testing.T) {
 // has no key to say instead.
 func TestTheKeysTakeTwoLinesInANarrowList(t *testing.T) {
 	records := []session.Record{placed("alpha", session.Working, socket, "%5")}
-	w := world(true, theList, at("%5", "@1"))
+	w := server(true, theList, at("%5", "@1"))
 	if foot := strings.Split(drawn(records, w, "%5", 22, 12), "\n"); strings.TrimRight(foot[len(foot)-1], " ") != " ? keys" {
 		t.Errorf("the foot is %q, and was to be the key for the rest", foot[len(foot)-1])
 	}
@@ -244,7 +244,7 @@ func TestTheKeysTakeTwoLinesInANarrowList(t *testing.T) {
 // TestTheListIsAsWideAsItsWidestLine: at the width it asks for, no name is
 // cut, and it asks for no more (D-143).
 func TestTheListIsAsWideAsItsWidestLine(t *testing.T) {
-	w := world(true, theList, at("%5", "@1"), at("%6", "@1"))
+	w := server(true, theList, at("%5", "@1"), at("%6", "@1"))
 	short := []session.Record{placed("ab", session.Working, socket, "%5")}
 	long := append(short, placed("a-rather-long-agent-name", session.Idle, socket, "%6"))
 	away := append(long, unplaced("an-even-longer-background-name", session.Working))
@@ -280,7 +280,7 @@ func TestTheStripIsAMarkPerAgentAndTheSelectedName(t *testing.T) {
 		placed("gamma", session.Idle, socket, "%7"),
 		unplaced("away", session.Working),
 	}
-	w := world(true, theList, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"))
+	w := server(true, theList, at("%5", "@1"), at("%6", "@1"), at("%7", "@1"))
 	sections := Sections(Agents(records, socket, w, "%1"))
 	mark := func(kernel session.Kernel) string {
 		return testGlyphs.For(session.Record{Kernel: kernel, Rank: kernel.Rank()})

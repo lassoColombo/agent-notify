@@ -8,8 +8,31 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lassoColombo/agent-notify-tmux/tmuxserver"
 	"github.com/lassoColombo/agent-notify/session"
 )
+
+// The three options this program writes. They go on panes, and only on a
+// pane holding a live agent. Nothing is written on a window: what a window
+// shows is looped out of its panes by tmux as it draws (`#{P:…}`), and pane
+// options go wherever the pane goes, so a mark is never left behind on a
+// window an agent was moved out of (D-126). An option shows nowhere until a
+// format names it, which is the tmux configuration's half (README).
+const (
+	stateOption = "@agent-notify-state"
+	glyphOption = "@agent-notify-glyph"
+	nameOption  = "@agent-notify-name"
+)
+
+var options = [3]string{stateOption, glyphOption, nameOption}
+
+// Mark is what one pane says, one field per option; empty is unset.
+type Mark struct {
+	State, Glyph, Name string
+}
+
+// values is the fields in the order of `options`.
+func (m Mark) values() [3]string { return [3]string{m.State, m.Glyph, m.Name} }
 
 // Command is one tmux command, as data rather than as an effect.
 type Command struct {
@@ -22,11 +45,9 @@ type Command struct {
 // it last wrote, so it is right after a restart, and it never plans a write
 // that would change nothing (R22).
 //
-// A pane is an agent's when a live record captured it, in this server — the
-// socket and the pid both, because a server started again on the same socket
-// hands the same pane ids out again. Two records claiming one pane is an
-// agent restarted in it before core noticed the first one end, and the more
-// urgent of the two is the one shown.
+// A pane is an agent's when a live record captured it, in this server, and
+// of two records claiming one pane the more urgent is the one shown
+// (tmuxserver.Agents).
 //
 // A pane that carries our options and is nobody's is one of ours left over —
 // an agent that ended, a record that is gone — and is given back by unsetting
@@ -36,30 +57,18 @@ type Command struct {
 // is then passed over, rather than stopping every command after it, which is
 // what tmux does with a command it refuses [measured on 3.8].
 func Plan(socket string, records []session.Record, server Server, glyphs session.Palette) []Command {
-	// Sorted here rather than trusted from the caller: which of two claims
-	// wins must not depend on the order they were handed over in.
-	ordered := slices.Clone(records)
-	session.ByUrgency(ordered)
-
 	want := map[string]Mark{}
-	for _, record := range ordered {
-		place, found := PlaceOf(record)
-		if !found || place.Socket != socket || place.Server != server.PID || !record.Kernel.Live() {
-			continue
-		}
-		if _, exists := server.Panes[place.Pane]; !exists {
+	for _, agent := range tmuxserver.Agents(records, socket, server.PID) {
+		if _, exists := server.Panes[agent.Pane]; !exists {
 			// The pane is gone and the session is not. Whether a session is
 			// alive is core's to decide, from the agent's process; a display
 			// that concluded anything from a pane would disagree with it (R4).
 			continue
 		}
-		if _, taken := want[place.Pane]; taken {
-			continue
-		}
-		want[place.Pane] = Mark{
-			State: string(record.Kernel),
-			Glyph: glyphs.For(record),
-			Name:  record.DisplayName(),
+		want[agent.Pane] = Mark{
+			State: string(agent.Record.Kernel),
+			Glyph: glyphs.For(agent.Record),
+			Name:  agent.Record.DisplayName(),
 		}
 	}
 
@@ -82,23 +91,13 @@ func Plan(socket string, records []session.Record, server Server, glyphs session
 				})
 			default:
 				commands = append(commands, Command{
-					Args: []string{"set-option", "-q", "-p", "-t", pane, option, argument(should[i])},
+					Args: []string{"set-option", "-q", "-p", "-t", pane, option, tmuxserver.Argument(should[i])},
 					Why:  fmt.Sprintf("%s holds %s, %s", pane, want[pane].Name, want[pane].State),
 				})
 			}
 		}
 	}
 	return commands
-}
-
-// argument is a value as tmux must be handed it. tmux reads an argument that
-// ends in `;` as the end of a command, and `\;` as a `;` that is not
-// [measured on 3.8]. A name is the agent's, and can end in anything.
-func argument(value string) string {
-	if strings.HasSuffix(value, ";") {
-		return value[:len(value)-1] + `\;`
-	}
-	return value
 }
 
 // chain joins commands into one invocation.
@@ -124,7 +123,7 @@ func number(pane string) int {
 func Group(records []session.Record) map[string][]session.Record {
 	grouped := map[string][]session.Record{}
 	for _, record := range records {
-		if place, found := PlaceOf(record); found {
+		if place, found := tmuxserver.PlaceOf(record); found {
 			grouped[place.Socket] = append(grouped[place.Socket], record)
 		}
 	}
@@ -169,7 +168,7 @@ func (d *Display) paint(socket string, records []session.Record) error {
 			return nil
 		}
 	}
-	if errors.Is(err, ErrNotThere) {
+	if errors.Is(err, tmuxserver.ErrNotThere) {
 		d.Logger.Debug("skipped a tmux server", "socket", socket, "why", err.Error())
 		return nil
 	}

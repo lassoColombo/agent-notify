@@ -1,12 +1,14 @@
-package main
+package cockpit
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/lassoColombo/agent-notify-tmux/tmuxserver"
 	"github.com/lassoColombo/agent-notify/session"
 	"github.com/lassoColombo/agent-notify/subscribe"
 )
@@ -40,7 +42,7 @@ type (
 	arrivedMsg int
 	settledMsg int
 	lookedMsg  struct {
-		world  World
+		server Server
 		err    error
 		desire Desire
 	}
@@ -60,9 +62,9 @@ type list struct {
 	settle time.Duration
 
 	records  []session.Record
-	world    World
+	server   Server
 	sections []Section
-	agents   []Agent
+	agents   []tmuxserver.Agent
 	// background is drawn below the agents and never selected (D-128).
 	background []session.Record
 
@@ -86,28 +88,31 @@ type list struct {
 	// One look at the server at a time. What is asked for while one runs is
 	// done after it: `next` if it was more than a look, another look if not.
 	busy, again bool
-	next        func(Desire) (World, error)
+	next        func(Desire) (Server, error)
 
 	width, height int
 }
 
-func runList() error {
-	settings, err := Read(me)
+// runList is the `list` verb: the list, in the pane this process runs in.
+// Outside a pane there is nothing for it to do.
+func runList(binary string, glyphs session.Palette, given Settings) error {
+	settings, err := Resolve(given)
 	if err != nil {
 		return err
 	}
-	socket, self, err := here()
+	here, err := tmuxserver.Current().Place()
 	if err != nil {
-		return err
+		return fmt.Errorf("the list runs in a pane of tmux: %w", err)
 	}
+	self := here.Pane
 	logger := me.Logger()
-	tmux := Tmux{Binary: settings.Binary, Socket: socket}
+	tmux := Tmux{Binary: binary, Socket: here.Socket}
 
 	settings.Colours.paint()
 	keymap = settings.Keymap
 	program := tea.NewProgram(&list{
 		tab:    Tab{Tmux: tmux, List: self, Logger: logger, ListWidth: settings.ListWidth, Focus: me.Focus},
-		glyphs: settings.Glyphs,
+		glyphs: glyphs,
 		name:   settings.TabName,
 		settle: settings.Settle,
 	})
@@ -246,7 +251,7 @@ func (l *list) act(action, key string) tea.Cmd {
 		for _, agent := range l.agents {
 			if agent.Pane == l.selected {
 				key := agent.Record.Key.String()
-				return l.ask(func(Desire) (World, error) { return l.tab.GoTo(key) })
+				return l.ask(func(Desire) (Server, error) { return l.tab.GoTo(key) })
 			}
 		}
 	case "jump":
@@ -349,7 +354,7 @@ func (l *list) desire() Desire {
 // stage, which they are typing into rather than choosing (D-150). A list
 // with no agent has nothing to put on one, and says so as it is.
 func (l *list) strip() bool {
-	return len(l.agents) > 0 && l.world.StageFocused(l.tab.List)
+	return len(l.agents) > 0 && l.server.StageFocused(l.tab.List)
 }
 
 // look is one look at the server, and whatever it takes to make the tab show
@@ -358,7 +363,7 @@ func (l *list) look() tea.Cmd { return l.ask(nil) }
 
 // ask runs `act` — a look, when nil — if nothing is running, and after what
 // is running otherwise.
-func (l *list) ask(act func(Desire) (World, error)) tea.Cmd {
+func (l *list) ask(act func(Desire) (Server, error)) tea.Cmd {
 	if l.busy {
 		if act != nil {
 			l.next = act
@@ -372,8 +377,8 @@ func (l *list) ask(act func(Desire) (World, error)) tea.Cmd {
 	l.busy = true
 	desire := l.desire()
 	return func() tea.Msg {
-		world, err := act(desire)
-		return lookedMsg{world: world, err: err, desire: desire}
+		server, err := act(desire)
+		return lookedMsg{server: server, err: err, desire: desire}
 	}
 }
 
@@ -385,7 +390,7 @@ func (l *list) looked(msg lookedMsg) tea.Cmd {
 	if msg.err != nil {
 		l.tab.Logger.Warn("cannot read the tmux server", "problem", msg.err.Error())
 	} else {
-		l.world = msg.world
+		l.server = msg.server
 		moved = tea.Batch(l.rebuild(), l.show())
 		// The keys' page is for the list, and goes with the focus.
 		l.help = l.help && !l.strip()
@@ -405,13 +410,13 @@ func (l *list) looked(msg lookedMsg) tea.Cmd {
 // just ended, until they come back to the list.
 func (l *list) rebuild() tea.Cmd {
 	before := l.index()
-	l.sections = Sections(Agents(l.records, l.tab.Tmux.Socket, l.world, l.tab.List))
+	l.sections = Sections(Agents(l.records, l.tab.Tmux.Socket, l.server, l.tab.List))
 	l.agents = Flatten(l.sections)
 	l.background = Background(l.records)
 	if l.index() >= 0 {
 		return nil
 	}
-	if _, there := l.world.Panes[l.selected]; there && l.world.StageFocused(l.tab.List) {
+	if _, there := l.server.Panes[l.selected]; there && l.server.StageFocused(l.tab.List) {
 		return nil
 	}
 	if len(l.agents) == 0 {
@@ -431,8 +436,8 @@ func (l *list) rebuild() tea.Cmd {
 // say: that there is no agent, or why the one selected is not here. Holding a
 // place it is drawn for nobody.
 func (l *list) show() tea.Cmd {
-	tab := l.world.Panes[l.tab.List].Window
-	standIns := l.world.StandIns(tab)
+	tab := l.server.Panes[l.tab.List].Window
+	standIns := l.server.StandIns(tab)
 	if len(standIns) == 0 {
 		return nil
 	}
@@ -445,11 +450,11 @@ func (l *list) show() tea.Cmd {
 	switch {
 	case len(l.agents) == 0:
 		showing.Lines = []string{"no agents in this tmux server"}
-	case l.world.OnScreenAtHome(l.staged, tab):
+	case l.server.OnScreenAtHome(l.staged, tab):
 		// Nothing is taken from under a terminal that is looking at it.
 		name := l.nameOf(l.staged, "this agent")
 		showing = Showing{Title: name, Lines: []string{
-			name + " is on screen in " + l.world.Where(l.staged), "o goes there",
+			name + " is on screen in " + l.server.Where(l.staged), "o goes there",
 		}}
 	}
 	// Otherwise an agent is on its way here, and anything said would only

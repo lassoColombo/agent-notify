@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lassoColombo/agent-notify-tmux/tmuxserver"
 	"github.com/lassoColombo/agent-notify/container"
 )
 
@@ -81,7 +82,7 @@ func (v Viewer) report(t *testing.T, tmux Tmux, socket, last string, focused boo
 	}
 }
 
-func (v Viewer) client(t *testing.T, tmux Tmux, socket string) Client {
+func (v Viewer) client(t *testing.T, tmux Tmux, socket string) tmuxserver.Client {
 	t.Helper()
 	server, err := tmux.Look(socket)
 	if err != nil {
@@ -93,7 +94,7 @@ func (v Viewer) client(t *testing.T, tmux Tmux, socket string) Client {
 		}
 	}
 	t.Fatalf("terminal %s is not attached", v.Name)
-	return Client{}
+	return tmuxserver.Client{}
 }
 
 func (v Viewer) shows(t *testing.T, tmux Tmux, socket string) string {
@@ -103,7 +104,7 @@ func (v Viewer) shows(t *testing.T, tmux Tmux, socket string) string {
 
 func coordinatesOf(t *testing.T, tmux Tmux, socket, pane string) json.RawMessage {
 	t.Helper()
-	coordinates, _ := json.Marshal(Place{Socket: socket, Server: pidOf(t, tmux, socket), Pane: pane})
+	coordinates, _ := json.Marshal(tmuxserver.Place{Socket: socket, Server: pidOf(t, tmux, socket), Pane: pane})
 	return coordinates
 }
 
@@ -111,8 +112,8 @@ func coordinatesOf(t *testing.T, tmux Tmux, socket, pane string) json.RawMessage
 // is often run from a tmux pane, and a focus asked from one would bring that
 // terminal along.
 func outside(t *testing.T) {
-	t.Setenv(serverVariable, "")
-	t.Setenv(paneVariable, "")
+	t.Setenv(tmuxserver.ServerVariable, "")
+	t.Setenv(tmuxserver.PaneVariable, "")
 }
 
 // TestFocusBringsThePaneToTheTerminal: the pane is behind on every count
@@ -163,8 +164,8 @@ func TestFocusMovesTheTerminalItWasAskedFrom(t *testing.T) {
 
 	focusFrom := func(how, tmuxValue, paneValue string) {
 		t.Helper()
-		t.Setenv(serverVariable, tmuxValue)
-		t.Setenv(paneVariable, paneValue)
+		t.Setenv(tmuxserver.ServerVariable, tmuxValue)
+		t.Setenv(tmuxserver.PaneVariable, paneValue)
 		outcome, err := Focus(tmux, coordinates, nil)
 		if err != nil || !outcome.OK {
 			t.Fatalf("from %s: Focus = %+v, %v", how, outcome, err)
@@ -196,8 +197,8 @@ func twoTerminals(t *testing.T) (tmux Tmux, socket, pane, here string, watching,
 	watching = viewer(t, tmux, socket, "an-agent")
 	asking = viewer(t, tmux, socket, "an-here")
 	index := strings.TrimPrefix(must(t, tmux, socket, "display-message", "-p", "-t", "an-here", "#{session_id}"), "$")
-	t.Setenv(serverVariable, socket+","+strconv.Itoa(pidOf(t, tmux, socket))+","+index)
-	t.Setenv(paneVariable, here)
+	t.Setenv(tmuxserver.ServerVariable, socket+","+strconv.Itoa(pidOf(t, tmux, socket))+","+index)
+	t.Setenv(tmuxserver.PaneVariable, here)
 	return tmux, socket, pane, here, watching, asking
 }
 

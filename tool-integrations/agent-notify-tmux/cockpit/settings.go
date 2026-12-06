@@ -1,22 +1,20 @@
-package main
+package cockpit
 
 import (
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/lassoColombo/agent-notify-tmux/tmuxserver"
 	"github.com/lassoColombo/agent-notify/session"
 	"github.com/lassoColombo/agent-notify/subscribe"
-	"github.com/lassoColombo/agent-notify/tool"
 )
 
-// Name is the config table, `integrations.tmux-cockpit`.
-const Name = "tmux-cockpit"
-
-// me answers nothing core calls, which is what keeps core from ever running
-// this as a display: it is started from a key, like the picker. WakeOn is
-// what the list's own watch of the store asks for.
-var me = subscribe.Integration{Name: Name, WakeOn: WhatToWakeFor()}
+// me is the tmux integration as the list watches the store through it: its
+// name, so its log and its settings, with WakeOn what the list draws from.
+// The tab answers nothing core calls: it is started from a key, like the
+// picker, and core never runs it as a display (D-155).
+var me = subscribe.Integration{Name: tmuxserver.Name, WakeOn: WhatToWakeFor()}
 
 // WhatToWakeFor is what the list draws from. A test moves one record field at
 // a time and fails when the list comes out different for something not named
@@ -26,14 +24,10 @@ func WhatToWakeFor() []string {
 	return []string{"kernel", "rank", "state_since", "name", "cwd", "captured_context", "derived_context"}
 }
 
-// Settings is `integrations.tmux-cockpit.settings`; a key not declared here
-// is refused by name.
+// Settings is `integrations.tmux.settings.cockpit`, the tab's own table: where
+// tmux is and the glyphs are the integration's, and shared with the marks
+// (D-155). A key not declared here is refused by name.
 type Settings struct {
-	// Tmux is where tmux is, when it is not on this process's PATH (D-101).
-	Tmux string `yaml:"tmux"`
-	// Glyphs is the user's table, keyed on `kernel`, layered over
-	// session.DefaultGlyphs.
-	Glyphs map[string]string `yaml:"glyphs"`
 	// ListWidth is the widest the list makes itself, in columns: it is as
 	// wide as its widest line, up to this (D-143).
 	ListWidth int `yaml:"list_width"`
@@ -51,7 +45,7 @@ type Settings struct {
 	Keymap Keymap `yaml:"keys"`
 }
 
-// Colours is `integrations.tmux-cockpit.settings.colors`: the twelve hues
+// Colours is `integrations.tmux.settings.cockpit.colors`: the twelve hues
 // the list paints with, by base24 slot, the slot names the picker's. A slot
 // is the user's and where it is spent is draw.go's. There are twelve because
 // twelve are painted: a slot nothing here spends is refused by name, as in the
@@ -108,7 +102,7 @@ func (c Colours) paint() {
 	}
 }
 
-// Keymap is `integrations.tmux-cockpit.settings.keys`: what asks for each of
+// Keymap is `integrations.tmux.settings.cockpit.keys`: what asks for each of
 // the list's actions, keyed on the action, so that a misspelled one is refused
 // by name. A value is one key or a list of them, in bubbletea's names
 // (`ctrl+j`, `alt+down`, `enter`), and it replaces the default; `[]` leaves the
@@ -200,9 +194,8 @@ func (m Keymap) action(key string) string {
 	return ""
 }
 
+// Resolved is the tab's table, checked and laid over the defaults.
 type Resolved struct {
-	Binary    string
-	Glyphs    session.Palette
 	ListWidth int
 	TabName   string
 	Settle    time.Duration
@@ -221,17 +214,14 @@ const (
 	quickestSettle = 30 * time.Millisecond
 )
 
-func settingsKey(key string) string { return "integrations." + Name + ".settings." + key }
+func settingsKey(key string) string {
+	return "integrations." + tmuxserver.Name + ".settings.cockpit." + key
+}
 
-func Read(given subscribe.Integration) (Resolved, error) {
-	var settings Settings
-	if err := given.Settings(&settings); err != nil {
-		return Resolved{}, err
-	}
-	binary, err := tool.Find(settingsKey("tmux"), "tmux", settings.Tmux)
-	if err != nil {
-		return Resolved{}, err
-	}
+// Resolve checks the tab's table and lays it over the defaults. `open` and
+// the list ask; `close` and `restore` do not, and so send every agent home
+// whatever the table says (D-156).
+func Resolve(settings Settings) (Resolved, error) {
 	width := settings.ListWidth
 	switch {
 	case width == 0:
@@ -275,8 +265,6 @@ func Read(given subscribe.Integration) (Resolved, error) {
 	}
 
 	return Resolved{
-		Binary:    binary,
-		Glyphs:    session.NewPalette(session.DefaultGlyphs, settings.Glyphs),
 		ListWidth: width,
 		TabName:   name,
 		Settle:    settle,

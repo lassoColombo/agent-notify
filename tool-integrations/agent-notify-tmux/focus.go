@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 
+	"github.com/lassoColombo/agent-notify-tmux/tmuxserver"
 	"github.com/lassoColombo/agent-notify/container"
 )
 
@@ -26,14 +26,15 @@ type Asker struct {
 
 // askedFrom is this process's own place, if it is in the pane's server: the
 // same socket, and the same server on it.
-func askedFrom(place Place) Asker {
-	socket, pid, sessionID, found := serverOf(os.Getenv(serverVariable))
+func askedFrom(place tmuxserver.Place) Asker {
+	here := tmuxserver.Current()
+	socket, pid, sessionID, found := tmuxserver.ServerOf(here.Server)
 	if !found || socket != place.Socket || pid != place.Server {
 		return Asker{}
 	}
 	asker := Asker{Session: sessionID}
-	if pane := os.Getenv(paneVariable); IsPaneID(pane) {
-		asker.Pane = pane
+	if tmuxserver.IsPaneID(here.Pane) {
+		asker.Pane = here.Pane
 	}
 	return asker
 }
@@ -52,28 +53,28 @@ func askedFrom(place Place) Asker {
 //
 // Of several that qualify, the one used last. A focus handed a window moves
 // that window's terminal instead (D-141).
-func Choose(clients []Client, asker Asker) (Client, bool) {
+func Choose(clients []tmuxserver.Client, asker Asker) (tmuxserver.Client, bool) {
 	if client, found := askedThrough(clients, asker); found {
 		return client, true
 	}
-	if client, found := latest(clients, func(c Client) bool { return c.Focused }); found {
+	if client, found := tmuxserver.Latest(clients, func(c tmuxserver.Client) bool { return c.Focused }); found {
 		return client, true
 	}
-	return latest(clients, func(Client) bool { return true })
+	return tmuxserver.Latest(clients, func(tmuxserver.Client) bool { return true })
 }
 
 // askedThrough is the terminal a focus was asked from, when it was asked from
 // inside the server.
-func askedThrough(clients []Client, asker Asker) (Client, bool) {
+func askedThrough(clients []tmuxserver.Client, asker Asker) (tmuxserver.Client, bool) {
 	if asker.Pane != "" {
-		if client, found := latest(clients, func(c Client) bool { return c.Pane == asker.Pane }); found {
+		if client, found := tmuxserver.Latest(clients, func(c tmuxserver.Client) bool { return c.Pane == asker.Pane }); found {
 			return client, true
 		}
 	}
 	if asker.Session != "" {
-		return latest(clients, func(c Client) bool { return c.Session == asker.Session })
+		return tmuxserver.Latest(clients, func(c tmuxserver.Client) bool { return c.Session == asker.Session })
 	}
-	return Client{}, false
+	return tmuxserver.Client{}, false
 }
 
 // Showing is the terminals already on a session the pane's window is in, as
@@ -81,19 +82,19 @@ func askedThrough(clients []Client, asker Asker) (Client, bool) {
 // before a focus moves it, rather than move the terminal asked from (D-141).
 // The terminal asked from comes first, if it is one of them; then the one used
 // last.
-func Showing(server Server, place Place, asker Asker) []container.Window {
+func Showing(server Server, place tmuxserver.Place, asker Asker) []container.Window {
 	sessions := map[string]bool{}
 	for _, view := range server.Views[place.Pane] {
 		sessions[view.Session] = true
 	}
-	var showing []Client
+	var showing []tmuxserver.Client
 	for _, client := range server.Clients {
 		if sessions[client.Session] {
 			showing = append(showing, client)
 		}
 	}
 	first, asked := askedThrough(showing, asker)
-	slices.SortStableFunc(showing, func(a, b Client) int {
+	slices.SortStableFunc(showing, func(a, b tmuxserver.Client) int {
 		if asked && (a.Name == first.Name) != (b.Name == first.Name) {
 			if a.Name == first.Name {
 				return -1
@@ -113,7 +114,7 @@ func Showing(server Server, place Place, asker Asker) []container.Window {
 // not there, or a server that is not, is shown by nothing: the focus that
 // follows says which.
 func WindowsShowing(tmux Tmux, coordinates json.RawMessage) ([]container.Window, error) {
-	place, ours := placeIn(coordinates)
+	place, ours := tmuxserver.PlaceIn(coordinates)
 	if !ours {
 		return nil, nil
 	}
@@ -122,17 +123,6 @@ func WindowsShowing(tmux Tmux, coordinates json.RawMessage) ([]container.Window,
 		return nil, nil
 	}
 	return Showing(server, place, askedFrom(place)), nil
-}
-
-func latest(clients []Client, fits func(Client) bool) (Client, bool) {
-	var best Client
-	found := false
-	for _, client := range clients {
-		if fits(client) && (!found || client.Activity > best.Activity) {
-			best, found = client, true
-		}
-	}
-	return best, found
 }
 
 // Through is the session a terminal is sent through to see a pane, of those
@@ -144,7 +134,7 @@ func latest(clients []Client, fits func(Client) bool) (Client, bool) {
 // It is named because tmux, given a pane alone, picks the session that was
 // active last, and the agents tab's hidden session is active whenever the tab
 // is made [measured on 3.8].
-func Through(views []View, client Client) (View, bool) {
+func Through(views []View, client tmuxserver.Client) (View, bool) {
 	var best View
 	found := false
 	for _, view := range views {
@@ -170,7 +160,7 @@ func Through(views []View, client Client) (View, bool) {
 // since it was named is not there to move, and the terminal is chosen as it
 // would have been without it.
 func Focus(tmux Tmux, coordinates json.RawMessage, window *container.Window) (container.Outcome, error) {
-	place, ours := placeIn(coordinates)
+	place, ours := tmuxserver.PlaceIn(coordinates)
 	if !ours {
 		return container.Failed(container.NeverPlaced, "these are not this program's coordinates"), nil
 	}
@@ -184,7 +174,7 @@ func Focus(tmux Tmux, coordinates json.RawMessage, window *container.Window) (co
 
 	client, found := Choose(server.Clients, askedFrom(place))
 	if window != nil {
-		if named, there := latest(server.Clients, func(c Client) bool { return c.Name == window.ID }); there {
+		if named, there := tmuxserver.Latest(server.Clients, func(c tmuxserver.Client) bool { return c.Name == window.ID }); there {
 			client = named
 		}
 	}
@@ -219,7 +209,7 @@ func Focus(tmux Tmux, coordinates json.RawMessage, window *container.Window) (co
 // Focused answers whether a person is looking at the pane. Anything that
 // cannot be established is `cannot-tell` rather than `no` (R27).
 func Focused(tmux Tmux, coordinates json.RawMessage) (container.Verdict, error) {
-	place, ours := placeIn(coordinates)
+	place, ours := tmuxserver.PlaceIn(coordinates)
 	if !ours {
 		return container.Verdict{Answer: container.CannotTell,
 			Detail: "these are not this program's coordinates"}, nil
@@ -234,7 +224,7 @@ func Focused(tmux Tmux, coordinates json.RawMessage) (container.Verdict, error) 
 // Verdict is the pure half of Focused: the pane is in front when a terminal
 // shows it and that terminal has the focus. What no format says is whether a
 // popup is open over it.
-func Verdict(server Server, place Place) container.Verdict {
+func Verdict(server Server, place tmuxserver.Place) container.Verdict {
 	if gone := goneFrom(server, place); gone != "" {
 		return container.Verdict{Answer: container.No, Detail: gone}
 	}
@@ -252,7 +242,7 @@ func Verdict(server Server, place Place) container.Verdict {
 }
 
 // goneFrom says why the pane is not in this server, or nothing if it is.
-func goneFrom(server Server, place Place) string {
+func goneFrom(server Server, place tmuxserver.Place) string {
 	if server.PID != place.Server {
 		return fmt.Sprintf("tmux server %q has been started again since pane %s was in it", place.Socket, place.Pane)
 	}
