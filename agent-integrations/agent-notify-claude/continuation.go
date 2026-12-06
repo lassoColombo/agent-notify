@@ -51,9 +51,15 @@ const (
 
 // WhatThisSessionContinues is the session Claude handed this one's
 // conversation over from, or nothing at all, which is the ordinary answer and
-// never an error.
-func WhatThisSessionContinues(transcriptPath, sessionID string) string {
-	transcriptPath, sessionID = strings.TrimSpace(transcriptPath), strings.TrimSpace(sessionID)
+// never an error. It is looked for when the session starts, and again on a
+// prompt in case the old transcript said so only after the start: once a turn
+// at most, and never once a tool call (R1). Any other hook answers nothing
+// without reading anything.
+func WhatThisSessionContinues(payload Payload) string {
+	if payload.HookEventName != "SessionStart" && payload.HookEventName != "UserPromptSubmit" {
+		return ""
+	}
+	transcriptPath, sessionID := strings.TrimSpace(payload.TranscriptPath), strings.TrimSpace(payload.SessionID)
 	if transcriptPath == "" || sessionID == "" {
 		return ""
 	}

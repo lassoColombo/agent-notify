@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,26 +154,5 @@ func TestNothingToReadIsNotAProblem(t *testing.T) {
 				t.Errorf("reported %q, want nothing", got)
 			}
 		})
-	}
-}
-
-// TestEveryHookCarriesTheName is the policy half, and it is in Translate so it
-// can be tested without a filesystem.
-func TestEveryHookCarriesTheName(t *testing.T) {
-	for _, raw := range []string{
-		recordedSessionStart, recordedUserPrompt, recordedPostToolUse,
-		recordedPermissionRequest, recordedStop, recordedInterrupt, recordedSessionEnd,
-	} {
-		var payload Payload
-		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
-			t.Fatalf("the fixture is not valid JSON: %v", err)
-		}
-		report, worth := Translate(payload, "Run exact shell command", nil)
-		if !worth {
-			t.Fatalf("%s was discarded", payload.HookEventName)
-		}
-		if report.Name != "Run exact shell command" {
-			t.Errorf("Name = %q on %s", report.Name, payload.HookEventName)
-		}
 	}
 }

@@ -26,8 +26,8 @@ import (
 // first (D-88). That it arrives on a prompt and not on the tool call after it
 // costs nothing, because an empty name leaves the stored one alone; and it is
 // the only place a title given by a SessionStart hook ever appears, because that
-// one never reaches the file below. The file is still read on every hook: it
-// holds the names the payload does not carry, and the directory.
+// one never reaches the file below. The file is still read on every hook worth
+// recording: it holds the names the payload does not carry, and the directory.
 //
 // `session_name` remains the statusLine command's alone, which is a slot the
 // user owns and this program will not take.

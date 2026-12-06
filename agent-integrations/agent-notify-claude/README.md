@@ -389,8 +389,10 @@ payload, as `transcript_path`, and is used exactly as given.
 
 ### The files it reads
 
-Two on every hook, a third once a turn, and none of them is written by this
-program.
+Two on every hook worth recording, a third once a turn, and none of them is
+written by this program. A hook that is not worth recording — a `SubagentStop`
+with no `agent_type`, a notification that does not want you — reads none of
+them: whether it is worth recording is decided from the payload alone.
 
 | Path | Read for | When it is missing |
 | --- | --- | --- |
@@ -554,8 +556,8 @@ is read; the payload agrees with it wherever both speak.
 
 ## The tokens and the model
 
-What the session has spent is read out of Claude's own transcript on every hook,
-in `usage.go`, and reported beside the name. Core adds up the responses it has
+What the session has spent is read out of Claude's own transcript on every hook
+worth recording, in `usage.go`, and reported beside the name. Core adds up the responses it has
 not counted before, so the same read on twenty hooks in a row costs nothing.
 
 ```
@@ -648,9 +650,11 @@ env -u GOROOT go test ./...
 ```
 
 The tests are worth knowing the shape of, because the design is arranged around
-them. `Translate` is **pure** — what Claude knows about the session and what it
-has spent are parameters rather than lookups — so the whole of the mapping is
-tested with no store, no hook and no agent. `install_test.go` builds the real
+them. `Translate` is **pure**, and reads the payload and nothing else; what
+Claude's files add is `Labelled`'s, pure too, which is handed what was read.
+So the whole of the mapping and the whole of the naming are tested with no
+store, no hook and no agent, and when to look for a continuation is tested
+with the transcripts it looks in (`continuation_test.go`). `install_test.go` builds the real
 binary and runs it against a settings file shaped like a real one, and is mostly
 about what `install` leaves alone. `replay_check_test.go` replays every payload
 this machine has captured under `~/.claude/hooks/events.d`, and skips itself

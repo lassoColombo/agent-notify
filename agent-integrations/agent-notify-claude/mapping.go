@@ -2,8 +2,10 @@
 // Claude's hooks into agent-notify's events and nothing else. It produces eight
 // of the nine: never `turn-interrupted`.
 //
-// Everything peculiar to Claude lives in this file. Everything after it is
-// hook.Record, which is identical for every agent.
+// Which hook means what is this file. What Claude's own files add to it is
+// read by sessionname.go, usage.go and continuation.go, and only for a hook
+// this file says is worth recording. Everything after that is hook.Record,
+// which is identical for every agent.
 //
 // Core knows nothing about this program and never will (R10). Claude's own
 // settings.json names it, so it works the moment it exists; `install` writes
@@ -111,19 +113,12 @@ var NotificationsThatWantYou = map[string]bool{
 // Translate is what this hook says about the session, or false to say nothing.
 //
 // PURE, and where all the thinking is: no store, no hook, no agent needed to
-// test it. That is why what Claude knows about the session, what its
-// transcript says — the spend, the model, Claude's title — and which session
-// it continues are parameters rather than lookups — each is a file read
-// (sessionname.go, usage.go and continuation.go), and deciding which hooks
-// carry them is policy, which belongs where policy is tested. Which hook this
-// is comes from the payload, so no argument can disagree with it.
-//
-// Every hook carries it. The report is being written anyway, so the name costs
-// no extra write, and a `/rename` halfway through a session lands on the next
-// tool call instead of waiting for one that happens to be special.
-func Translate(
-	payload Payload, claude ClaudeSession, said ClaudeTranscript, continues string,
-) (session.Report, bool) {
+// test it. It reads the payload and nothing else, so it is decided whether a
+// hook is worth recording before any file is read: most SubagentStops and
+// notifications are not, and every read is on the path Claude waits on (R1).
+// What Claude's files add is Labelled's, which main asks only of a report
+// this said yes to.
+func Translate(payload Payload) (session.Report, bool) {
 	if strings.TrimSpace(payload.SessionID) == "" {
 		// Nothing can be written about a session nobody can name.
 		return session.Report{}, false
@@ -131,45 +126,13 @@ func Translate(
 
 	report := session.Report{
 		Key: session.Key{Agent: AgentName, SessionID: payload.SessionID},
-		// The best name Claude has for this session, and nothing at all when it
-		// has none (sessionname.go, sessiontitle.go): the title the payload
-		// says it was given, then the name a person or a hook chose in the
-		// session file, then Claude's own title for it, then Claude's own label.
-		// The payload's comes first because it is the only one there on a
-		// SessionStart, which runs before Claude writes the file, and the only
-		// one there at all for a title a SessionStart hook gave (D-88). It rides
-		// on two hooks of the nine, and that is enough: an empty name leaves the
-		// stored one alone.
-		//
-		// What is not here is the placeholder Claude stamps on an unnamed
-		// session — `agent-notify-16`. Reporting it meant no display
-		// could tell it from a name somebody chose, and it is a guess core can
-		// make for every agent rather than one this program makes for one of
-		// them. An agent-integration that has a name reports it; one that has
-		// none reports nothing, and the guessing belongs to the SDK so that
-		// every display does it identically (§A7.4.2, D-75, R24).
-		Name: cmp.Or(
-			strings.TrimSpace(payload.SessionTitle),
-			claude.NameSomebodyChose(),
-			said.Title,
-			claude.NameClaudeGenerated(),
-		),
-		// The session's own directory, and the payload's only when Claude is
-		// too old to keep one. The payload's is the directory the tool ran in,
-		// which moves with every `cd` the agent makes (sessionname.go).
-		Cwd: cmp.Or(claude.Cwd, payload.Cwd),
-		// What the session has spent and what is spending it, read out of
-		// Claude's own transcript (usage.go). Every hook carries both for the
-		// reason the name is carried: the record is being written anyway, so it
-		// costs no extra write, and core counts only the responses it has not
-		// counted before (§A7.4.3, §A7.4.4).
-		Spent: said.Responses,
-		Model: said.Model,
-		// The session Claude handed this one's conversation over from, whose
-		// process stayed behind and which nothing will report on again
-		// (continuation.go). Core ends it; empty leaves the stored one alone
-		// (D-127).
-		ContinuedFrom: continues,
+		// The title the payload says the session was given, which outranks
+		// every name in Claude's files (Labelled). It rides on two hooks of the
+		// nine, and that is enough: an empty name leaves the stored one alone.
+		Name: strings.TrimSpace(payload.SessionTitle),
+		// The directory the tool ran in, which moves with every `cd` the agent
+		// makes: the fallback beneath the session's own (Labelled).
+		Cwd: payload.Cwd,
 	}
 
 	switch payload.HookEventName {
@@ -264,6 +227,49 @@ func Translate(
 	// A hook this program was not written for, which includes every hook
 	// Claude adds after this was written.
 	return session.Report{}, false
+}
+
+// Labelled is a report Translate made, with what Claude's own files say about
+// the session: what Claude knows about it (sessionname.go), what its
+// transcript says (usage.go, sessiontitle.go), and which session it carries
+// on from (continuation.go). PURE: main reads the files, and this decides
+// what of them the report carries.
+//
+// Every hook carries them. The report is being written anyway, so they cost
+// no extra write, and a `/rename` halfway through a session lands on the next
+// tool call instead of waiting for one that happens to be special.
+func Labelled(
+	report session.Report, claude ClaudeSession, said ClaudeTranscript, continues string,
+) session.Report {
+	// The best name Claude has for this session, and nothing at all when it
+	// has none (sessionname.go, sessiontitle.go): the title the payload says
+	// it was given, then the name a person or a hook chose in the session
+	// file, then Claude's own title for it, then Claude's own label. The
+	// payload's comes first because it is the only one there on a
+	// SessionStart, which runs before Claude writes the file, and the only one
+	// there at all for a title a SessionStart hook gave (D-88).
+	//
+	// What is not here is the placeholder Claude stamps on an unnamed session
+	// — `agent-notify-16`. Reporting it meant no display could tell it from a
+	// name somebody chose, and it is a guess core can make for every agent
+	// rather than one this program makes for one of them. An
+	// agent-integration that has a name reports it; one that has none reports
+	// nothing, and the guessing belongs to the SDK so that every display does
+	// it identically (§A7.4.2, D-75, R24).
+	report.Name = cmp.Or(report.Name, claude.NameSomebodyChose(), said.Title, claude.NameClaudeGenerated())
+	// The session's own directory, and the payload's only when Claude is too
+	// old to keep one (sessionname.go).
+	report.Cwd = cmp.Or(claude.Cwd, report.Cwd)
+	// What the session has spent and what is spending it, read out of Claude's
+	// own transcript (usage.go). Core counts only the responses it has not
+	// counted before (§A7.4.3, §A7.4.4).
+	report.Spent = said.Responses
+	report.Model = said.Model
+	// The session Claude handed this one's conversation over from, whose
+	// process stayed behind and which nothing will report on again. Core ends
+	// it; empty leaves the stored one alone (D-127).
+	report.ContinuedFrom = continues
+	return report
 }
 
 // endedBecause turns Claude's reason into the shared detail vocabulary of

@@ -1,8 +1,10 @@
 // Package main is codex's agent-integration.
 //
-// Everything peculiar to codex lives in this file: which hook means what, and
-// where in the payload the text is. Everything after it is hook.Record, which
-// is identical for every agent, and core knows nothing about this program.
+// Which hook means what, and where in the payload the text is, is this file.
+// What codex's own files add to it is read by threadname.go and usage.go, and
+// only for a hook this file says is worth recording. Everything after that is
+// hook.Record, which is identical for every agent, and core knows nothing
+// about this program.
 package main
 
 import (
@@ -82,33 +84,27 @@ type Payload struct {
 }
 
 // Translate is the whole mapping, and it is pure: no store, no filesystem, no
-// codex needed to test it. That is why the name and the spending are parameters
-// rather than lookups — each is a file read (threadname.go and usage.go), and
-// deciding which hooks carry them is policy, which belongs where policy is
-// tested.
-//
-// Every hook carries it. The report is being written anyway, so the name costs
-// no extra write, and a thread codex renames mid-session lands on the next tool
-// call instead of waiting for one that happens to be special.
+// codex needed to test it. It reads the payload and nothing else, so it is
+// decided whether a hook is worth recording before any file is read; main
+// adds the name and the spending only to a report this said yes to
+// (threadname.go, usage.go). Every hook worth recording carries both: the
+// record is being written anyway, so they cost no extra write, and a thread
+// codex renames mid-session lands on the next tool call instead of waiting
+// for one that happens to be special.
 //
 // The bool is false for a hook that should be reported as nothing at all.
-func Translate(payload Payload, whatCodexCallsIt string, spent []session.Spend) (session.Report, bool) {
+func Translate(payload Payload) (session.Report, bool) {
 	if payload.SessionID == "" {
 		// Nothing can be written about a session nobody can name.
 		return session.Report{}, false
 	}
 
 	report := session.Report{
-		Key:  session.Key{Agent: AgentName, SessionID: payload.SessionID},
-		Name: whatCodexCallsIt,
-		Cwd:  payload.Cwd,
-		// The model comes off the payload, which carries it on every hook, and
-		// what the thread has spent off codex's own rollout (usage.go). Both ride
-		// along for the reason the name does: the record is being written anyway,
-		// so they cost no extra write, and core counts only the responses it has
-		// not counted before (§A7.4.3, §A7.4.4).
+		Key: session.Key{Agent: AgentName, SessionID: payload.SessionID},
+		Cwd: payload.Cwd,
+		// The model comes off the payload, which carries it on every hook
+		// (§A7.4.4).
 		Model: payload.Model,
-		Spent: spent,
 	}
 
 	switch payload.HookEventName {

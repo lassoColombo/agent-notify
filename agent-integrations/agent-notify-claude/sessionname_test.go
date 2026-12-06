@@ -157,7 +157,7 @@ func TestNonsenseInTheFileIsIgnored(t *testing.T) {
 	}
 }
 
-// TestEveryHookCarriesTheName is the policy half, and it is in Translate so it
+// TestEveryHookCarriesTheName is the policy half, and it is in Labelled so it
 // can be tested without a filesystem: whatever the hook is, if there is a name
 // the report carries it.
 func TestEveryHookCarriesTheName(t *testing.T) {
@@ -174,12 +174,12 @@ func TestEveryHookCarriesTheName(t *testing.T) {
 			if err := json.Unmarshal([]byte(one.payload), &payload); err != nil {
 				t.Fatalf("the fixture is not JSON: %v", err)
 			}
-			report, worth := Translate(payload,
-				ClaudeSession{Name: "remove-the-name-command", NameSource: "user"},
-				ClaudeTranscript{}, "")
+			report, worth := Translate(payload)
 			if !worth {
 				t.Fatalf("%s was ignored", one.hook)
 			}
+			report = Labelled(report, ClaudeSession{Name: "remove-the-name-command", NameSource: "user"},
+				ClaudeTranscript{}, "")
 			if report.Name != "remove-the-name-command" {
 				t.Errorf("Name = %q on %s", report.Name, one.hook)
 			}
@@ -225,7 +225,8 @@ func TestTheBestNameClaudeHasIsTheOneReported(t *testing.T) {
 		{"and neither is nothing", ClaudeSession{}, "", ""},
 	} {
 		t.Run(one.what, func(t *testing.T) {
-			report, worth := Translate(payload, one.claude, ClaudeTranscript{Title: one.title}, "")
+			report, worth := Translate(payload)
+			report = Labelled(report, one.claude, ClaudeTranscript{Title: one.title}, "")
 			if !worth {
 				t.Fatal("PostToolUse was ignored")
 			}
@@ -278,7 +279,8 @@ func TestATitleTheSessionWasGivenIsReadFromThePayload(t *testing.T) {
 			if err := json.Unmarshal([]byte(one.payload), &payload); err != nil {
 				t.Fatalf("the fixture is not JSON: %v", err)
 			}
-			report, worth := Translate(payload, one.claude, ClaudeTranscript{Title: one.title}, "")
+			report, worth := Translate(payload)
+			report = Labelled(report, one.claude, ClaudeTranscript{Title: one.title}, "")
 			if !worth {
 				t.Fatalf("%s was ignored", one.hook)
 			}

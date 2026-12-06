@@ -51,7 +51,7 @@ func TestTheSessionHandedOverFromIsFound(t *testing.T) {
 				transcripts[newSession] = one.yours
 			}
 			path := projectDirectory(t, transcripts, newSession)
-			if got := WhatThisSessionContinues(path, newSession); got != oldSession {
+			if got := WhatThisSessionContinues(Payload{HookEventName: "SessionStart", TranscriptPath: path, SessionID: newSession}); got != oldSession {
 				t.Errorf("continues %q, want %q", got, oldSession)
 			}
 		})
@@ -76,7 +76,7 @@ func TestNothingIsContinuedWithoutTheLastWord(t *testing.T) {
 	} {
 		t.Run(one.what, func(t *testing.T) {
 			path := projectDirectory(t, map[string][]string{oldSession: one.old}, newSession)
-			if got := WhatThisSessionContinues(path, newSession); got != "" {
+			if got := WhatThisSessionContinues(Payload{HookEventName: "SessionStart", TranscriptPath: path, SessionID: newSession}); got != "" {
 				t.Errorf("continues %q", got)
 			}
 		})
@@ -91,7 +91,7 @@ func TestASessionDoesNotContinueItself(t *testing.T) {
 		newSession: {realContinuedIn},
 		"other":    {itself},
 	}, newSession)
-	if got := WhatThisSessionContinues(path, newSession); got != "" {
+	if got := WhatThisSessionContinues(Payload{HookEventName: "SessionStart", TranscriptPath: path, SessionID: newSession}); got != "" {
 		t.Errorf("continues %q", got)
 	}
 }
@@ -103,13 +103,13 @@ func TestOnlyTheEndIsRead(t *testing.T) {
 	near := projectDirectory(t, map[string][]string{
 		oldSession: {padding, realContinuedIn},
 	}, newSession)
-	if got := WhatThisSessionContinues(near, newSession); got != oldSession {
+	if got := WhatThisSessionContinues(Payload{HookEventName: "SessionStart", TranscriptPath: near, SessionID: newSession}); got != oldSession {
 		t.Errorf("continues %q at the end of a long transcript, want %q", got, oldSession)
 	}
 	far := projectDirectory(t, map[string][]string{
 		oldSession: {realContinuedIn, padding},
 	}, newSession)
-	if got := WhatThisSessionContinues(far, newSession); got != "" {
+	if got := WhatThisSessionContinues(Payload{HookEventName: "SessionStart", TranscriptPath: far, SessionID: newSession}); got != "" {
 		t.Errorf("continues %q from beyond the end it reads", got)
 	}
 }
@@ -122,17 +122,37 @@ func TestNoPathNoAnswer(t *testing.T) {
 		{"/nowhere/at/all/" + newSession + ".jsonl", newSession},
 		{projectDirectory(t, map[string][]string{oldSession: {realContinuedIn}}, newSession), ""},
 	} {
-		if got := WhatThisSessionContinues(one.path, one.session); got != "" {
-			t.Errorf("WhatThisSessionContinues(%q, %q) = %q", one.path, one.session, got)
+		payload := Payload{HookEventName: "SessionStart", TranscriptPath: one.path, SessionID: one.session}
+		if got := WhatThisSessionContinues(payload); got != "" {
+			t.Errorf("transcript %q, session %q, continues %q", one.path, one.session, got)
 		}
 	}
 }
 
-// TestTranslateCarriesIt: whatever hook was handed it, the report says it.
-func TestTranslateCarriesIt(t *testing.T) {
-	report, worth := Translate(Payload{HookEventName: "SessionStart", SessionID: newSession, Source: "startup"},
-		ClaudeSession{}, ClaudeTranscript{}, oldSession)
-	if !worth || report.ContinuedFrom != oldSession {
+// TestItIsLookedForOnceATurn: when the session starts and on a prompt, and
+// on no other hook, which is a tool call's or a turn's end (D-127, R1).
+func TestItIsLookedForOnceATurn(t *testing.T) {
+	path := projectDirectory(t, map[string][]string{
+		oldSession: {realTypedPrompt, realAssistant, realCostState, realContinuedIn},
+	}, newSession)
+	for hook, want := range map[string]string{
+		"SessionStart": oldSession, "UserPromptSubmit": oldSession,
+		"PostToolUse": "", "Stop": "", "Notification": "", "SessionEnd": "",
+	} {
+		payload := Payload{HookEventName: hook, TranscriptPath: path, SessionID: newSession}
+		if got := WhatThisSessionContinues(payload); got != want {
+			t.Errorf("%s continues %q, want %q", hook, got, want)
+		}
+	}
+}
+
+// TestTheReportCarriesIt: whatever hook was labelled, the report says it.
+func TestTheReportCarriesIt(t *testing.T) {
+	report, worth := Translate(Payload{HookEventName: "SessionStart", SessionID: newSession, Source: "startup"})
+	if !worth {
+		t.Fatal("a SessionStart was ignored")
+	}
+	if report = Labelled(report, ClaudeSession{}, ClaudeTranscript{}, oldSession); report.ContinuedFrom != oldSession {
 		t.Errorf("report = %+v, want it to carry %q", report, oldSession)
 	}
 }

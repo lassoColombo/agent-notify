@@ -26,8 +26,8 @@ import (
 // be. 89 of the 311 transcripts on this machine hold one, and in 88 of them it
 // is written several times, always the same title, the newest within 34 KiB of
 // the end; the first lies inside the first 64 KiB in one. So it is read off the
-// tail, in the pass usage.go already makes on every hook, newest first, and it
-// rides every hook as the name does (D-137). A tail read that stops before it
+// tail, in the pass usage.go already makes on every hook worth recording,
+// newest first, and it rides every such hook as the name does (D-137). A tail read that stops before it
 // reaches a title reports none, and an empty name leaves the stored one alone.
 // Until D-137 it was read off the head, once a turn, and found almost never
 // (D-107).

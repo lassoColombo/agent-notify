@@ -280,8 +280,8 @@ in a running shell reaches nothing already started.
 | Path | When | Why |
 | --- | --- | --- |
 | stdin | every hook | The payload: `hook_event_name`, `session_id`, `cwd`, `model`, `transcript_path`, and whatever else that event carries. |
-| `~/.codex/session_index.jsonl` | every hook | The thread's name. See [The name](#the-name). |
-| the payload's `transcript_path` | every hook | The thread's rollout, for what it has spent. Codex calls it a transcript; it is the rollout under `~/.codex/sessions/<yyyy>/<mm>/<dd>/rollout-<timestamp>-<thread-id>.jsonl`. |
+| `~/.codex/session_index.jsonl` | every hook worth recording | The thread's name. See [The name](#the-name). |
+| the payload's `transcript_path` | every hook worth recording | The thread's rollout, for what it has spent. Codex calls it a transcript; it is the rollout under `~/.codex/sessions/<yyyy>/<mm>/<dd>/rollout-<timestamp>-<thread-id>.jsonl`. |
 
 Both of the last two are read backwards from the end, 64 KiB at a time, and
 both are bounded at 4 MiB of reading. Nothing here is fatal: a file that is
@@ -404,8 +404,8 @@ before this existed.
 
 ### The tokens
 
-What the thread has spent is read out of codex's own rollout on every hook, in
-`usage.go`, and reported beside the name:
+What the thread has spent is read out of codex's own rollout on every hook
+worth recording, in `usage.go`, and reported beside the name:
 
 ```
 ~/.codex/sessions/2026/09/19/rollout-<timestamp>-<thread-id>.jsonl

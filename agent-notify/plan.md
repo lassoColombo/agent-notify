@@ -6767,6 +6767,25 @@ of this section is that it prevents re-litigating.
   makes the write atomic; the link is resolved first, and the copy of what was
   there is kept beside the file it points at.
 
+- **D-158** (2026-12-06) — **An agent-integration decides from the payload
+  alone whether a hook is worth recording, and reads its agent's files only
+  for one that is.** *Amends* D-137's "the tail is read on every hook" and
+  D-127's placement of when a continuation is looked for.
+  - **Why.** `Translate` took what the files said as parameters, so main read
+    them before it was asked: Claude's session file and the last 64 KiB of its
+    transcript on every hook, for the 413 of 416 `SubagentStop`s and 87 of 151
+    notifications that are then reported as nothing. Each of those reads is
+    on the path Claude waits on (R1).
+  - **The shape.** `Translate(payload)` is the event, the detail, the message
+    and the labels the payload carries. Claude's `Labelled` adds what its
+    files say, the order of the names included, and is as pure as
+    `Translate`; codex's main sets the two its files give, the name and the
+    spending, which needs no function of its own.
+  - **When a continuation is looked for** is decided by
+    `WhatThisSessionContinues` itself, which takes the payload: on
+    `SessionStart` and `UserPromptSubmit`, and on no other hook. It had been
+    a condition in main that no test reached.
+
 **The payload discussion of 2026-09-17 is now ratified**
  in D-10 through D-18.
 What is still marked [proposed] elsewhere — the field list of §A7.4, the event

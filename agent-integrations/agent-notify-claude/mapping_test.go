@@ -21,7 +21,7 @@ func translate(t *testing.T, hook, raw string) (session.Report, bool) {
 	// The hook named here is the one translated, so that one fixture can be
 	// sent as a hook it is not.
 	payload.HookEventName = hook
-	return Translate(payload, ClaudeSession{}, ClaudeTranscript{}, "")
+	return Translate(payload)
 }
 
 func mustTranslate(t *testing.T, hook, raw string) session.Report {
@@ -231,15 +231,15 @@ func TestTheSessionsDirectoryBeatsTheHooks(t *testing.T) {
 		t.Fatalf("the fixture is not JSON: %v", err)
 	}
 
-	moved, _ := Translate(payload,
-		ClaudeSession{Cwd: "/Users/x/projects/personal/agent-notify"}, ClaudeTranscript{}, "")
+	report, _ := Translate(payload)
+	moved := Labelled(report, ClaudeSession{Cwd: "/Users/x/projects/personal/agent-notify"}, ClaudeTranscript{}, "")
 	if moved.Cwd != "/Users/x/projects/personal/agent-notify" {
 		t.Errorf("cwd = %q, want the session's own", moved.Cwd)
 	}
 
 	// And the payload's when Claude is too old to keep a file, because no cwd
 	// at all leaves a display with the session id to paint.
-	old, _ := Translate(payload, ClaudeSession{}, ClaudeTranscript{}, "")
+	old := Labelled(report, ClaudeSession{}, ClaudeTranscript{}, "")
 	if old.Cwd != payload.Cwd {
 		t.Errorf("cwd = %q, want the payload's as the fallback", old.Cwd)
 	}

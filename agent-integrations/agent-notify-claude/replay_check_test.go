@@ -52,7 +52,7 @@ func TestReplayOfRealCaptures(t *testing.T) {
 			continue
 		}
 		total++
-		report, worth := Translate(payload, ClaudeSession{}, ClaudeTranscript{}, "")
+		report, worth := Translate(payload)
 		if !worth {
 			ignored[payload.HookEventName+"/"+payload.NotificationType]++
 			continue

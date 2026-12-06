@@ -16,17 +16,15 @@ func main() {
 		"claude",
 		map[string]func([]string) int{"install": install, "uninstall": uninstall},
 		func(payload Payload) (session.Report, bool) {
-			// Which session this one continues is looked for when it starts,
-			// and again on a prompt in case the old transcript said so only
-			// after the start: once a turn, never once a tool call (D-127).
-			continues := ""
-			if payload.HookEventName == "SessionStart" || payload.HookEventName == "UserPromptSubmit" {
-				continues = WhatThisSessionContinues(payload.TranscriptPath, payload.SessionID)
+			report, worth := Translate(payload)
+			if !worth {
+				return report, false
 			}
-			// The tail is read on every hook, because the responses on it,
-			// and the title among them, are new on every hook.
-			return Translate(payload,
+			// The tail is read on every hook worth recording, because the
+			// responses on it, and the title among them, are new on every one.
+			return Labelled(report,
 				WhatClaudeKnowsAboutThisSession(payload.SessionID),
-				WhatTheTranscriptSays(payload.TranscriptPath), continues)
+				WhatTheTranscriptSays(payload.TranscriptPath),
+				WhatThisSessionContinues(payload)), true
 		}))
 }

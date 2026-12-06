@@ -16,8 +16,15 @@ func main() {
 		"codex",
 		map[string]func([]string) int{"install": install, "uninstall": uninstall},
 		func(payload Payload) (session.Report, bool) {
-			return Translate(payload,
-				WhatCodexCallsThisThread(payload.SessionID),
-				WhatCodexHasSpent(payload.TranscriptPath))
+			report, worth := Translate(payload)
+			if !worth {
+				return report, false
+			}
+			// What the thread has spent comes off codex's own rollout, and
+			// core counts only the responses it has not counted before
+			// (§A7.4.3).
+			report.Name = WhatCodexCallsThisThread(payload.SessionID)
+			report.Spent = WhatCodexHasSpent(payload.TranscriptPath)
+			return report, true
 		}))
 }
