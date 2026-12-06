@@ -229,7 +229,12 @@ func encode(value any, indent string) []byte {
 
 // writeSettings replaces the file atomically, keeping a copy of what was there.
 // An installer that corrupts a settings file must leave the old one behind.
+// A symbolic link is followed, so a settings file kept with somebody's
+// dotfiles stays there: a rename onto the link would put a file in its place.
 func writeSettings(path string, content []byte) error {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
 	if previous, err := os.ReadFile(path); err == nil {
 		if err := os.WriteFile(path+".before-agent-notify", previous, 0o600); err != nil {
 			return fmt.Errorf("cannot keep a copy of %s: %w", path, err)

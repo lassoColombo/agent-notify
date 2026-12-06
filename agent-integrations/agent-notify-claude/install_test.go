@@ -136,6 +136,34 @@ func TestInstallAddsItselfAndKeepsEverythingElse(t *testing.T) {
 	}
 }
 
+// TestInstallFollowsALink: a settings file kept with somebody's dotfiles is a
+// link, and it stays one, with the hooks in the file it points at; and
+// uninstall leaves it one too.
+func TestInstallFollowsALink(t *testing.T) {
+	binary := build(t)
+	target := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(target, []byte(theirSettings), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	link := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, verb := range []string{"install", "uninstall"} {
+		if _, stderr, code := run(t, binary, verb, "--settings", link); code != 0 {
+			t.Fatalf("%s exited %d: %s", verb, code, stderr)
+		}
+		if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("%s replaced the link by a file", verb)
+		}
+		named := strings.Contains(strings.Join(commandsFor(t, settingsAt(t, target), "SessionStart"), " "), "agent-notify-claude")
+		if named != (verb == "install") {
+			t.Errorf("after %s, the file the link points at names this program: %v", verb, named)
+		}
+	}
+}
+
 func TestInstallIsIdempotent(t *testing.T) {
 	binary := build(t)
 	path := filepath.Join(t.TempDir(), "settings.json")

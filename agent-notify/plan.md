@@ -6761,6 +6761,12 @@ of this section is that it prevents re-litigating.
     and `Server`, and the locals named after them are `pane`, `tab` and
     `server`.
 
+- **D-157** (2026-12-06) — **agent-notify-claude's `install` follows a
+  symbolic link**, as agent-notify-codex's always has. A settings file kept
+  with somebody's dotfiles was replaced by a regular file, by the rename that
+  makes the write atomic; the link is resolved first, and the copy of what was
+  there is kept beside the file it points at.
+
 **The payload discussion of 2026-09-17 is now ratified**
  in D-10 through D-18.
 What is still marked [proposed] elsewhere — the field list of §A7.4, the event
