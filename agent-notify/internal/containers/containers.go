@@ -15,6 +15,7 @@ package containers
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -61,11 +62,14 @@ type Container struct {
 //
 // answers is what each one said to `capabilities`, handed over by whoever read
 // it: the session-watcher has it in memory and a command reads the report. This
-// package runs containers and does not decide what a container is.
+// package runs containers and does not decide what a container is. Nor does it
+// look at PATH: a program that answered is one that is installed, which is
+// what keeps a focus off a keypress from reading every directory on it
+// (D-159).
 func Configured(settings config.Config, answers map[string]session.Capabilities) ([]Container, []error) {
 	var declared []string
-	for _, name := range settings.Enabled() {
-		if slices.Contains(answers[name].Methods, session.MethodFocus) {
+	for _, name := range slices.Sorted(maps.Keys(answers)) {
+		if settings.Integrations[name].IsEnabled() && slices.Contains(answers[name].Methods, session.MethodFocus) {
 			declared = append(declared, name)
 		}
 	}
@@ -86,12 +90,14 @@ func Configured(settings config.Config, answers map[string]session.Capabilities)
 	var found []Container
 	var problems []error
 	for _, name := range order {
+		_, answered := answers[name]
 		switch {
-		case !slices.Contains(settings.OnPath(), name):
-			problems = append(problems, fmt.Errorf(
-				"`containers` names %q, and there is no %s on PATH", name, config.Program(name)))
-			continue
 		case !settings.Integrations[name].IsEnabled():
+			continue
+		case !answered:
+			problems = append(problems, fmt.Errorf(
+				"`containers` names %q, and %s is not on PATH or did not say what it answers",
+				name, config.Program(name)))
 			continue
 		case !slices.Contains(answers[name].Methods, session.MethodFocus):
 			problems = append(problems, fmt.Errorf(

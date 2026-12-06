@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"reflect"
 	"slices"
 	"sync"
@@ -149,10 +150,10 @@ func (w *Watcher) startRenderers(ctx context.Context) {
 	if w.renderers == nil {
 		w.renderers = map[string]*renderer{}
 	}
-	settings, answers := w.opened.Settings, w.answers
-
+	// What answered is what is installed and enabled: it is what was asked.
+	answers := w.answers
 	wanted := map[string]bool{}
-	for _, name := range settings.Enabled() {
+	for _, name := range slices.Sorted(maps.Keys(answers)) {
 		if !slices.Contains(answers[name].Methods, session.MethodRender) {
 			continue
 		}

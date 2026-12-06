@@ -563,9 +563,10 @@ containers: [aerospace-container, tmux]
 | --- | --- | --- |
 | `containers` | list of integration names, **outermost first** | The order `focus-session` walks: raise the window, then focus the pane inside it. It is configured rather than discovered because nesting is not discoverable — tmux inside a window aerospace manages looks, from inside, exactly like tmux on its own. With exactly one integration answering `focus` there is nothing to nest, and an absent list is that one (D-101); with two or more you write it, and `doctor` says so until you do — "aerospace-container and tmux all answer focus, and which is outside which is not discoverable: write containers, outermost first". |
 
-A name in the list that is not on PATH, or that is turned off, is a complaint;
-so is a container that answers `focus` and is left out, because nothing would
-ever ask it to.
+A name in the list that is not on PATH, or that did not say what it answers,
+is a complaint, and one that is turned off is passed over; a container that
+answers `focus` and is left out is a complaint too, because nothing would ever
+ask it to.
 
 ### A complete file
 

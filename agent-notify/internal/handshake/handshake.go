@@ -8,10 +8,13 @@ package handshake
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/lassoColombo/agent-notify/internal/config"
+	"github.com/lassoColombo/agent-notify/internal/onpath"
 	"github.com/lassoColombo/agent-notify/internal/paths"
 	"github.com/lassoColombo/agent-notify/session"
 	"github.com/lassoColombo/agent-notify/tool"
@@ -25,7 +28,9 @@ var Timeout = 2 * time.Second
 
 // ByIntegration is what each integration answers, for a command that is not
 // the session-watcher: read from the report, or asked when there is no report
-// yet, so a focus still works on a machine where nothing has run.
+// yet, so a focus still works on a machine where nothing has run. Only then
+// is PATH looked at: the report was written from the watcher's own look, so
+// every name in it was installed (D-116, D-159).
 func ByIntegration(layout paths.Layout, settings config.Config) map[string]session.Capabilities {
 	if report, found := Read(layout); found {
 		answers := make(map[string]session.Capabilities, len(report.Integrations))
@@ -34,15 +39,14 @@ func ByIntegration(layout paths.Layout, settings config.Config) map[string]sessi
 		}
 		return answers
 	}
-	answers, _ := Ask(settings)
+	answers, _ := Ask(settings.Enabled(slices.Sorted(maps.Keys(onpath.Integrations()))))
 	return answers
 }
 
-// Ask runs `capabilities` on every enabled integration at once, under one
+// Ask runs `capabilities` on every integration named, at once, under one
 // shared timeout. The second map is why one did not answer, which includes
 // a program that is not on PATH (D-101).
-func Ask(settings config.Config) (map[string]session.Capabilities, map[string]string) {
-	enabled := settings.Enabled()
+func Ask(enabled []string) (map[string]session.Capabilities, map[string]string) {
 	answers := make(map[string]session.Capabilities, len(enabled))
 	unanswered := map[string]string{}
 

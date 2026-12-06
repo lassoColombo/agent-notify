@@ -2,7 +2,6 @@ package config_test
 
 import (
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -208,29 +207,21 @@ integrations:
 	}
 }
 
-// TestWhatIsOnPATHIsWhatRuns is D-102: the set is PATH, the file turns one
-// off, and a name in the file with no program behind it is a complaint.
+// TestWhatIsOnPATHIsWhatRuns is D-102: the set is what is installed, the file
+// turns one off, and a name in the file with no program behind it is a
+// complaint. What is installed is handed over by whoever looked at PATH
+// (D-159).
 func TestWhatIsOnPATHIsWhatRuns(t *testing.T) {
-	bin := t.TempDir()
-	for _, name := range []string{"agent-notify-painter", "agent-notify-placer"} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", bin)
-	root := t.TempDir()
-	layout, _ := paths.Under(root)
-	if err := os.WriteFile(layout.ConfigFile, []byte("integrations:\n  placer:\n    enabled: false\n  ghost:\n    enabled: false\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	settings, problems := config.Load(layout)
+	settings, problems := config.Parse(
+		[]byte("integrations:\n  placer:\n    enabled: false\n  ghost:\n    enabled: false\n"), "config.yaml")
 	if len(problems) != 0 {
-		t.Errorf("Load complained %v, and it has not looked at PATH (D-108)", problems)
+		t.Errorf("Parse complained %v", problems)
 	}
-	if got := settings.Enabled(); !reflect.DeepEqual(got, []string{"painter"}) {
+	installed := []string{"painter", "placer"}
+	if got := settings.Enabled(installed); !reflect.DeepEqual(got, []string{"painter"}) {
 		t.Errorf("Enabled = %v, want painter alone: placer is turned off and ghost is not there", got)
 	}
-	problems = settings.WrittenAndNotOnPath(layout.ConfigFile)
+	problems = settings.WrittenAndNotOnPath("config.yaml", installed)
 	if len(problems) != 1 || !strings.Contains(problems[0].Error(), "ghost") {
 		t.Errorf("problems = %v, want one naming ghost, which is written and not on PATH", problems)
 	}
@@ -258,33 +249,5 @@ func TestUnreadableFileIsAComplaintNotACrash(t *testing.T) {
 	}
 	if !reflect.DeepEqual(settings, config.Defaults()) {
 		t.Errorf("an unreadable file did not fall back to defaults")
-	}
-}
-
-// TestACopyOfTheConfigurationSharesTheOneScan is D-115: the configuration is
-// passed by value, and a copy asked before the original was does the scan
-// for both, so PATH is read once per process rather than once per copy.
-func TestACopyOfTheConfigurationSharesTheOneScan(t *testing.T) {
-	bin := t.TempDir()
-	program := func(name string) {
-		if err := os.WriteFile(filepath.Join(bin, "agent-notify-"+name), []byte("#!/bin/sh\n"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	program("painter")
-	t.Setenv("PATH", bin)
-
-	settings := config.Defaults()
-	copied := settings
-	if got := copied.OnPath(); !reflect.DeepEqual(got, []string{"painter"}) {
-		t.Fatalf("the copy saw %v on PATH, want painter", got)
-	}
-	program("placer")
-	if got := settings.OnPath(); !reflect.DeepEqual(got, []string{"painter"}) {
-		t.Errorf("the original scanned again and saw %v; the copy's scan was the one scan", got)
-	}
-	settings.Installed = []string{"handed"}
-	if got := settings.OnPath(); !reflect.DeepEqual(got, []string{"handed"}) {
-		t.Errorf("a list handed over was not what OnPath answered: %v", got)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"runtime"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/lassoColombo/agent-notify/internal/handshake"
 	"github.com/lassoColombo/agent-notify/internal/logs"
 	"github.com/lassoColombo/agent-notify/internal/onewatcher"
+	"github.com/lassoColombo/agent-notify/internal/onpath"
 	"github.com/lassoColombo/agent-notify/internal/paths"
 	"github.com/lassoColombo/agent-notify/internal/process"
 	"github.com/lassoColombo/agent-notify/internal/sessionstore"
@@ -83,13 +85,15 @@ func doctor() int {
 	defer closer.Close()
 
 	settings, problems := config.Load(layout)
-	problems = append(problems, settings.WrittenAndNotOnPath(layout.ConfigFile)...)
+	installed := slices.Sorted(maps.Keys(onpath.Integrations()))
+	enabled := settings.Enabled(installed)
+	problems = append(problems, settings.WrittenAndNotOnPath(layout.ConfigFile, installed)...)
 	for _, problem := range problems {
 		logger.Warn("configuration", "problem", problem.Error())
 	}
 
 	summary := fmt.Sprintf("%d integration(s) on PATH, %d enabled, keep-ended-sessions %s",
-		len(settings.OnPath()), len(settings.Enabled()), settings.KeepEndedSessions)
+		len(installed), len(enabled), settings.KeepEndedSessions)
 
 	switch {
 	case len(problems) > 0:
@@ -127,7 +131,7 @@ func doctor() int {
 	}
 
 	reportWatcher(layout, &healthy)
-	reportIntegrations(layout, settings, &healthy)
+	reportIntegrations(layout, enabled, &healthy)
 	reportContainers(layout, settings, &healthy)
 
 	fmt.Println()
@@ -256,12 +260,10 @@ func reportWatcher(layout paths.Layout, healthy *bool) {
 
 // reportIntegrations reads the file the session-watcher writes, which works
 // even when the session-watcher does not answer.
-func reportIntegrations(
-	layout paths.Layout, settings config.Config, healthy *bool,
-) {
+func reportIntegrations(layout paths.Layout, enabled []string, healthy *bool) {
 	written, found := handshake.Read(layout)
 	if !found {
-		if len(settings.Enabled()) == 0 {
+		if len(enabled) == 0 {
 			report("integrations", "ok", "none on PATH")
 			return
 		}

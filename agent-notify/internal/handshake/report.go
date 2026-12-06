@@ -2,11 +2,11 @@ package handshake
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"slices"
 	"time"
 
-	"github.com/lassoColombo/agent-notify/internal/config"
 	"github.com/lassoColombo/agent-notify/internal/paths"
 	"github.com/lassoColombo/agent-notify/session"
 )
@@ -31,13 +31,15 @@ type Report struct {
 	Integrations []Integration `json:"integrations"`
 }
 
-// Write files the report: every enabled integration, what it answered and why
-// it did not.
-func Write(layout paths.Layout, settings config.Config,
-	answers map[string]session.Capabilities, unanswered map[string]string) {
+// Write files the report: every integration that was asked, what it answered
+// and why it did not.
+func Write(layout paths.Layout, answers map[string]session.Capabilities, unanswered map[string]string) {
 	report := Report{PID: os.Getpid(), Written: time.Now().UTC().Format(time.RFC3339)}
 
-	for _, name := range settings.Enabled() {
+	// Every name asked is in one of the two, never both.
+	asked := slices.Concat(slices.Collect(maps.Keys(answers)), slices.Collect(maps.Keys(unanswered)))
+	slices.Sort(asked)
+	for _, name := range asked {
 		line := Integration{Name: name, Answers: answers[name], Problem: unanswered[name]}
 		switch {
 		case line.Problem != "":

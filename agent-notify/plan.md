@@ -6786,6 +6786,29 @@ of this section is that it prevents re-litigating.
     `SessionStart` and `UserPromptSubmit`, and on no other hook. It had been
     a condition in main that no test reached.
 
+- **D-159** (2026-12-06) — **The configuration is the user's file and nothing
+  else; what is on PATH is handed to it by whoever looked.** *Retires* D-115
+  and the lazy scan of D-108; *keeps* D-108's rule, that only the processes
+  that act on PATH read it, and D-116's, that the hook reads the report.
+  - **Why.** `Config` carried, beside the file, a scan of PATH taken the
+    first time any copy asked, behind a pointer so that copies shared it
+    (D-115), with a field a test filled in instead, and a literal `Config`
+    scanning on every call. A value that reads as data held shared mutable
+    state, three decisions had patched it, and the watcher still looked at
+    PATH twice per ask — once through it and once for its fingerprint.
+  - **What reads PATH.** The watcher, once per ask, and that one look is both
+    the fingerprint and the names asked; `doctor`; `install`; and a focus
+    only when there is no report to read. `Enabled` and `WrittenAndNotOnPath`
+    take the installed names as an argument.
+  - **What does not.** A focus off a keypress, `doctor`'s container check and
+    the watcher's renderers take what is installed from what answered: a
+    program that answered is one that was there, which is D-116's reasoning
+    for the hook. A name in `containers` that answered nothing is now said
+    to be "not on PATH or did not say what it answers", because the two can
+    no longer be told apart there, and the watcher logs which when it asks.
+    [measured 2026-12-06] One look at sixteen PATH directories is 2ms; the
+    reason is the shape, not the time.
+
 **The payload discussion of 2026-09-17 is now ratified**
  in D-10 through D-18.
 What is still marked [proposed] elsewhere — the field list of §A7.4, the event

@@ -3,10 +3,8 @@ package containers_test
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +58,6 @@ func settingsWith(
 	settings := config.Defaults()
 	settings.Containers = order
 	settings.Integrations = integrations
-	settings.Installed = slices.Sorted(maps.Keys(integrations))
 
 	methods := make(map[string]session.Capabilities, len(integrations))
 	for name := range integrations {
@@ -494,6 +491,21 @@ func TestAnOrderThatNamesNothingIsReported(t *testing.T) {
 	}
 	if !strings.Contains(problems[1].Error(), "`containers`") {
 		t.Errorf("problems = %v, want the second to say it is in nobody's order", problems)
+	}
+}
+
+// TestWhatAnsweredIsWhatIsInstalled is D-159: a focus off a keypress is
+// handed what each program answered, and reads nothing on PATH to confirm
+// that it is there. With nothing on PATH at all, the containers that
+// answered are walked.
+func TestWhatAnsweredIsWhatIsInstalled(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	settings, methods := settingsWith([]string{"outer", "inner"}, map[string]config.Integration{
+		"outer": {}, "inner": {},
+	})
+	configured, problems := containers.Configured(settings, methods)
+	if len(problems) != 0 || len(configured) != 2 || configured[0].Name != "outer" {
+		t.Errorf("configured = %v, problems = %v; want both, outermost first", configured, problems)
 	}
 }
 

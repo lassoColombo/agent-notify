@@ -182,7 +182,7 @@ func TestTheHookReadsTheReportAndNeverAsks(t *testing.T) {
 		t.Fatalf("with no report the hook would run %v", asked)
 	}
 
-	handshake.Write(opened.Layout, opened.Settings,
+	handshake.Write(opened.Layout,
 		map[string]session.Capabilities{"pane": {Methods: []string{session.CaptureCommand}}}, nil)
 	if asked := whoCaptures(opened); !slices.Equal(asked, []string{"pane"}) {
 		t.Errorf("with a report naming pane the hook would run %v", asked)

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"os"
 	"os/signal"
 	"slices"
@@ -310,16 +311,20 @@ func (w *Watcher) reconcile(why string) {
 // report. A mistake in the configuration is logged here too, once an ask.
 func (w *Watcher) askWhatEachIntegrationAnswers() {
 	settings := &w.opened.Settings
-	for _, problem := range settings.WrittenAndNotOnPath(w.opened.Layout.ConfigFile) {
+	// One look at PATH is both the fingerprint and the names asked, and it is
+	// taken before the ask, so a program replaced while the ask runs — `make
+	// install` writes six of them — is seen to have moved on the next sweep
+	// and asked again (D-111).
+	found := onpath.Integrations()
+	installed := slices.Sorted(maps.Keys(found))
+	asked := whatIsInstalled(w.opened.Layout, found)
+	for _, problem := range settings.WrittenAndNotOnPath(w.opened.Layout.ConfigFile, installed) {
 		w.logger.Warn("configuration", "problem", problem.Error())
 	}
-	// The fingerprint is taken before the ask, so a program replaced while
-	// the ask runs — `make install` writes six of them — is seen to have
-	// moved on the next sweep and asked again (D-111).
-	asked := whatIsInstalled(w.opened.Layout)
-	answers, unanswered := handshake.Ask(*settings)
+	enabled := settings.Enabled(installed)
+	answers, unanswered := handshake.Ask(enabled)
 
-	for _, name := range settings.Enabled() {
+	for _, name := range enabled {
 		if problem, failed := unanswered[name]; failed {
 			w.logger.Warn("an integration did not say what it answers",
 				"integration", name, "problem", problem,
@@ -333,16 +338,16 @@ func (w *Watcher) askWhatEachIntegrationAnswers() {
 	w.answers, w.unanswered, w.asked = answers, unanswered, asked
 }
 
-// whatIsInstalled is the configuration file and every agent-notify-<name> on
-// PATH, each with when it was last written, as one string to compare. It is
-// what the answers are a property of: a program rebuilt, installed or removed,
-// or an opinion changed, is a different answer (D-105).
-func whatIsInstalled(layout paths.Layout) string {
+// whatIsInstalled is the configuration file and every agent-notify-<name>
+// found on PATH, each with when it was last written, as one string to
+// compare. It is what the answers are a property of: a program rebuilt,
+// installed or removed, or an opinion changed, is a different answer (D-105).
+func whatIsInstalled(layout paths.Layout, integrations map[string]string) string {
 	var seen []string
 	if info, err := os.Stat(layout.ConfigFile); err == nil {
 		seen = append(seen, layout.ConfigFile+"@"+info.ModTime().String())
 	}
-	for _, found := range onpath.Integrations() {
+	for _, found := range integrations {
 		if info, err := os.Stat(found); err == nil {
 			seen = append(seen, found+"@"+info.ModTime().String())
 		}
@@ -357,12 +362,12 @@ func whatIsInstalled(layout paths.Layout) string {
 // one stat per integration, which makes `watcher reload` something nobody has
 // to know about.
 func (w *Watcher) whatIsInstalledMoved() bool {
-	return whatIsInstalled(w.opened.Layout) != w.asked
+	return whatIsInstalled(w.opened.Layout, onpath.Integrations()) != w.asked
 }
 
 // writeReport files what was answered where `doctor` and a focus read it.
 func (w *Watcher) writeReport() {
-	handshake.Write(w.opened.Layout, w.opened.Settings, w.answers, w.unanswered)
+	handshake.Write(w.opened.Layout, w.answers, w.unanswered)
 }
 
 // resolveContainers reads `containers` against what each integration
