@@ -11,8 +11,9 @@ import (
 
 const (
 	// glyphColumn is the glyph and the space after it. A constant rather than a
-	// measurement: these are private-use codepoints, which lipgloss counts as
-	// one column and a terminal may draw as one or two depending on the font, so
+	// measurement: a glyph is the user's to choose, and a private-use or
+	// ambiguous-width one is counted by lipgloss as one column and drawn by a
+	// terminal as one or two depending on the font, so
 	// measuring would make the row's width a property of somebody's font, while
 	// budgeting for it costs at worst a space.
 	glyphColumn = 2

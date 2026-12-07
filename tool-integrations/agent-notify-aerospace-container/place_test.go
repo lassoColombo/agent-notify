@@ -20,7 +20,7 @@ import (
 var (
 	ghostty = Window{ID: 34, App: 3434, Name: "Ghostty", Title: "home |  agent-notify"}
 	other   = Window{ID: 88, App: 3434, Name: "Ghostty", Title: "work |  notes"}
-	firefox = Window{ID: 107, App: 3747, Name: "Firefox", Title: "LENNY — Grafana"}
+	firefox = Window{ID: 107, App: 3747, Name: "Firefox", Title: "ATLAS — Grafana"}
 )
 
 func bareChain() []Ancestor {

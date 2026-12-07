@@ -296,7 +296,7 @@ func Arguments(program, previewWindow, ghost, complaint string) []string {
 		// The chrome. A picker opens over somebody's work and is read for two
 		// seconds, so everything here is either a thing to scan or a thing to
 		// see past.
-		"--prompt=\uf002  ",
+		"--prompt=\u276f  ",
 		"--ghost=" + ghost,
 		"--ellipsis=\u2026",
 		// No count: the list is the count.

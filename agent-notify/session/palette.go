@@ -2,18 +2,18 @@ package session
 
 import "sort"
 
-// DefaultGlyphs are the Nerd Font marks a display puts beside a state, chosen
-// so states are told apart by shape, since a status line may carry no colour.
-// They are here, once, because a state has to look the same on a pane's border
-// and in the lists beside it: tmux, the cockpit and the picker all start from
-// them. Idle and ended have none. Written as escapes: tooling quietly drops
-// private-use characters, and three copies of this table written as literals
-// were three chances for an editor to empty one.
+// DefaultGlyphs are the marks a display puts beside a state, chosen so states
+// are told apart by shape, since a status line may carry no colour. They are
+// here, once, because a state has to look the same on a pane's border and in
+// the lists beside it: tmux, the cockpit and the picker all start from them.
+// Idle and ended have none. They are plain Unicode that every monospace font
+// draws, so that a terminal without a Nerd Font shows them rather than boxes
+// (D-160); a Nerd Font's marks are a glyph table in the user's settings.
 var DefaultGlyphs = map[Kernel]string{
-	BlockedOnYou:  "\uf071", // warning triangle
-	Broke:         "\uf00d", // a cross
-	FinishedATurn: "\uf075", // speech bubble
-	Working:       "\uf021", // circular arrows
+	BlockedOnYou:  "\u25b2", // ▲ a triangle
+	Broke:         "\u2715", // ✕ a cross
+	FinishedATurn: "\u25c6", // ◆ a diamond
+	Working:       "\u21bb", // ↻ a circular arrow
 }
 
 // Palette is the user's table of what a state looks like: a glyph, a colour, a

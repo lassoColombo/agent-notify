@@ -6,18 +6,19 @@ pane a session lives in, brings that pane in front of a terminal when somebody
 asks, and says whether you are looking at it.
 
 ```
-  pane %3     ↻ monomodules     working
-  pane %5     ▢ lenny           finished a turn, your move
+  pane %3     ↻ web-console     working
+  pane %5     ◆ atlas           finished a turn, your move
   pane %7       notes-8e        idle — a quiet agent shows its name and nothing else
   window 1    ▲ ↻ api           every agent in it, looped out of its panes by tmux
 
-$ agent-notify focus-session lenny
+$ agent-notify focus-session atlas
   aerospace-container    skipped — aerospace-container has no coordinates for this session
   tmux                   focused
-lenny is in front.
+atlas is in front.
 ```
 
-(The glyphs that ship are Nerd Font marks; the ASCII above is for a README.)
+(These are the glyphs that ship: plain Unicode, drawn by any monospace font.
+A Nerd Font's marks are a glyph table away; see [Configuration](#configuration).)
 
 It is the tmux half of plan.md's third promise — switch tool and nothing else
 changes — and one program for both halves (D-83), because they read the same
@@ -39,7 +40,8 @@ runs `focus`. Each is one JSON object on stdin, one on stdout.
 
 - **tmux 3.2 or later** (pane options, `#{P:}` loops; measured on 3.8).
 - **agent-notify core**, built and on your PATH.
-- **Go 1.26** to build. A **Nerd Font** if you want the default glyphs.
+- **Go 1.26** to build. No particular font: the default glyphs are plain
+  Unicode.
 
 ```sh
 make install                    # at the root: every module, into $(go env GOPATH)/bin
@@ -133,8 +135,23 @@ Everything of this program's lives under `integrations.tmux` in
 | --- | --- | --- |
 | `integrations.tmux.enabled` | `true` | `false` leaves the binary on PATH and stops core running it (D-102) |
 | `integrations.tmux.settings.tmux` | `tmux` on PATH | where tmux is, when this process's PATH does not say (D-101) |
-| `integrations.tmux.settings.glyphs` | Nerd Font marks, one per state | what each state looks like, keyed on `kernel` or `kernel/detail`; the agents tab draws from it too |
+| `integrations.tmux.settings.glyphs` | `▲` `✕` `◆` `↻`, for blocked-on-you, broke, finished-a-turn and working | what each state looks like, keyed on `kernel` or `kernel/detail`; the agents tab draws from it too |
 | `integrations.tmux.settings.cockpit` | | the agents tab's own table ([cockpit/README.md](cockpit/README.md#configuration)) |
+
+With a Nerd Font, these are the marks this program shipped before D-160. They
+are written as YAML escapes because editors and pasteboards quietly drop
+private-use characters:
+
+```yaml
+integrations:
+  tmux:
+    settings:
+      glyphs:
+        blocked-on-you: ""    # warning triangle
+        broke: ""             # a cross
+        finished-a-turn: ""   # speech bubble
+        working: ""           # circular arrows
+```
 
 A settings key nobody declared is refused by name. No timeout is configurable:
 one tmux invocation is bounded at 2s, and on expiry a render fails, to be

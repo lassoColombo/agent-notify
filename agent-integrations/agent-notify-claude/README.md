@@ -64,8 +64,7 @@ The four things it is responsible for, and they are the only four:
 - **Installing itself**, into Claude's `settings.json`, without losing anything a
   person put there.
 
-It never writes to the store directly, never opens the socket, never learns the
-protocol. `hook.Record(report)` is the entire interface, and it returns no error
+It never writes to the store directly and never learns the record's layout. `hook.Record(report)` is the entire interface, and it returns no error
 on purpose: an agent interprets its hooks, so there is nothing useful a caller
 could do with a failure except make things worse.
 
@@ -96,19 +95,19 @@ A real record, as `agent-notify list --json` prints it, with the long fields cut
 
 ```json
 {
-  "key": { "host": "COLOMBOSRNBX", "agent": "claude",
-           "session_id": "099ccac2-c26e-4064-8bbc-c09019ef28e4" },
+  "key": { "host": "your-mac", "agent": "claude",
+           "session_id": "5f0c2a1e-8b3d-4c7a-9e21-6d4b8a0f3c57" },
   "kernel": "finished-a-turn",
   "state_since": "2026-09-23T18:21:58.085016Z",
-  "name": "lenny-load",
-  "cwd": "/Users/colombos/projects/work/cybergon/lenny",
+  "name": "atlas-load",
+  "cwd": "/Users/you/projects/atlas",
   "branch": "main",
   "model": "claude-opus-5",
-  "message": "No. Tre cose nel worktree non sono mie, e sono tutte della …",
+  "message": "No. Three changes in the worktree are not mine, and all of …",
   "usage": {
     "input": 2948, "output": 1895427,
     "cache_read": 438096474, "cache_write": 5698697, "reasoning": 802279,
-    "counted_through": "req_011CfLqQtmu6TjnZMKaWpzkL"
+    "counted_through": "req_011CExampleRequestId0001"
   },
   "process": { "pid": 23055, "started_at": "2026-09-23T18:20:11.192072Z" }
 }
@@ -282,8 +281,8 @@ Then start a Claude session, type something, and watch:
 
 ```
 $ agent-notify list
-30  lenny-load         finished-a-turn  2h15m    No. Tre cose nel worktree non sono mie, e sono tutte della …
-30  lenny-integration  finished-a-turn  2h12m    Quinto punto: **la granularità.** Cosa deve rappresentare u…
+30  atlas-load         finished-a-turn  2h15m    No. Three changes in the worktree are not mine, and all of …
+30  atlas-integration  finished-a-turn  2h12m    Fifth point: **granularity.** What should one record repres…
 20  agent-notify-95    working          32s      Ten agents are running in the background, one per module — …
 ```
 
@@ -381,7 +380,7 @@ D-66, D-101).
 | `CLAUDE_CONFIG_DIR` | this program | Relocates the whole of `~/.claude`: both where the live-session files are looked for and, because `install` reads it too, which `settings.json` the hooks are written into. |
 | `AGENT_NOTIFY_ROOT` | core, on the hook path | Moves the state directory, the runtime directory and the configuration file beneath one root. One variable, so that running an isolated instance is one step — useful for trying this out without touching the agent-notify you already run. |
 | `XDG_CONFIG_HOME` | core | Where `agent-notify/config.yaml` is looked for. |
-| `XDG_STATE_HOME`, `XDG_RUNTIME_DIR` | core | Where the store and the sockets live, on platforms where they apply. `agent-notify doctor` prints what all of these resolved to. |
+| `XDG_STATE_HOME`, `XDG_RUNTIME_DIR` | core | Where the store and the runtime directory live, on platforms where they apply. `agent-notify doctor` prints what all of these resolved to. |
 | `GOROOT` | the Go toolchain | Only at build time, and only as a hazard: exported from an outer context it overrides `.tool-versions`. `env -u GOROOT go build ./...` is the fix. |
 
 The transcript is **not** located through any of these: its path arrives in the

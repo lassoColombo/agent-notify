@@ -144,12 +144,12 @@ func StateColour(rank int) string {
 // speech bubbles still had to be looked up.
 func Glyph(record session.Record) string {
 	if record.Kernel == session.Ended {
-		return "\uf10c" // a hollow dot
+		return "\u25cb" // ○ a hollow dot
 	}
 	if mark, known := session.DefaultGlyphs[record.Kernel]; known {
 		return mark
 	}
-	return "\uf111" // a dot
+	return "\u25cf" // ● a dot
 }
 
 // fzfColours is fzf's chrome, in the hues in force.

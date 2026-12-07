@@ -36,12 +36,12 @@ func mustTranslate(t *testing.T, hook, raw string) session.Report {
 const (
 	realStart = `{"session_id":"74e70404-9b2a-4b0e-b53e-cc5e20ba423a",
 	  "transcript_path":"/Users/x/.claude/projects/p/74e70404.jsonl",
-	  "cwd":"/Users/x/projects/work/lenny","hook_event_name":"SessionStart",
+	  "cwd":"/Users/x/projects/atlas","hook_event_name":"SessionStart",
 	  "source":"startup","model":"claude-opus-5[1m]"}`
 
 	realCompact = `{"session_id":"8d95dac4-57c8-44ef-8046-0bad17e48e77",
 	  "transcript_path":"/Users/x/.claude/projects/p/8d95dac4.jsonl",
-	  "cwd":"/Users/x/projects/work/lenny","hook_event_name":"SessionStart","source":"compact"}`
+	  "cwd":"/Users/x/projects/atlas","hook_event_name":"SessionStart","source":"compact"}`
 
 	realPrompt = `{"session_id":"0e2804a7","transcript_path":"/t.jsonl",
 	  "cwd":"/Users/x/projects/personal/agent-notify","prompt_id":"b8787160",

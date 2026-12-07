@@ -51,7 +51,7 @@ every Claude session beside it:
 $ agent-notify list
 30  Rework the picker keybinding  blocked-on-you/permission-prompt  1m12s  needs approval: rm -rf target
 20  agent-notify-codex            working                           4s     Reading usage.go
-10  lenny-load                    finished-a-turn                   2h15m  No. Tre cose nel worktree…
+10  atlas-load                    finished-a-turn                   2h15m  No. Three changes in the…
 ```
 
 Everything peculiar to codex lives in `mapping.go`, `threadname.go` and

@@ -12,7 +12,7 @@
 
 ```
   ┌────────────────────────────────────────────────┐
-  │ 👾   lenny                             👾      │
+  │ 👾   atlas                             👾      │
   │      blocked on you                            │
   │      Shall I delete the branch?                │
   └────────────────────────────────────────────────┘
@@ -67,11 +67,8 @@ Three lines, and each of them comes out of one field of the session's record:
 | subtitle | the state as a person would say it: `kernel`, plus `/detail` when there is one, with the hyphens turned into spaces — `blocked on you`, `working/compacting` |
 | body | what the agent last said (`message`), cleaned and wrapped — eight lines of sixty characters by default, the last one cut with an ellipsis |
 
-The picture beside the text is the same space invader the menu bar display wears, drawn in
-the colour of the state: Love for `blocked-on-you`, Gold for `broke`, Foam for
-`finished-a-turn`. A banner and the bar are about the same thing at the same moment, and an
-agent that is one colour on one and another colour on the other is two programs telling you
-two stories. It is passed twice, as `--content-image` and as `--app-icon`, so that the
+The picture beside the text is a space invader, drawn in the colour of the state: Love for
+`blocked-on-you`, Gold for `broke`, Foam for `finished-a-turn`. It is passed twice, as `--content-image` and as `--app-icon`, so that the
 colour is what the banner is recognised by rather than alerter's own icon.
 
 The notification's identifier is the session's key, so **a second notice about one session
@@ -443,9 +440,7 @@ integrations:
         "blocked-on-you/permission-prompt": "0xffebbcba" # a pair is more specific than its kernel
 ```
 
-Those three are the defaults, and they are the menu bar's, written out again so that the two
-agree by construction. Change them here and on the bar together, or the two displays start
-telling you different stories. `working` and `idle` have entries too and never appear on a
+Those three are the defaults. `working` and `idle` have entries too and never appear on a
 banner; they are there so that the table is the same table.
 
 **Hex only, as `0xAARRGGBB`.** AppKit's colour names are no use: the invader is drawn into a

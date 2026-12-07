@@ -45,7 +45,11 @@ Four promises, and every rule in this document exists to keep one of them:
    session-watcher, the agents and every other integration are untouched.
 4. **Build your own.** A display is a small Go program that implements one
    render function, or any program in any language that can read a socket. A
-   container is often four lines of TOML.
+   container is often four lines of TOML. **[amended 2026-12-07 — D-83, D-101,
+   D-102]** There is no socket and no TOML: an integration is any executable
+   named `agent-notify-<name>` on PATH that answers `capabilities` and then
+   whichever subcommands it declared, one JSON object on stdin and one on
+   stdout. In Go, `subscribe.Main` is that program's `main`.
 
 **Non-goals for v1**, stated so they stop being questions:
 
@@ -6219,8 +6223,8 @@ of this section is that it prevents re-litigating.
   "the asker first" and §A11.2's walk; *keeps* D-123 wherever no window comes
   forward.
   - **What was wrong.** Two Ghostty windows, one on tmux session `home` with
-    the cockpit, one on `lenny` with the agent. `o` on the agent moved the
-    first terminal to `lenny`, and the second, already there, stayed as it
+    the cockpit, one on `atlas` with the agent. `o` on the agent moved the
+    first terminal to `atlas`, and the second, already there, stayed as it
     was: the same session in two windows. aerospace had been skipped, because
     an agent's chain ends at the tmux server and its environment names no
     window; and tmux, asked from inside, moves the terminal asked from.
@@ -6232,7 +6236,7 @@ of this section is that it prevents re-litigating.
   - **What tmux knows.** [verified 2026-11-24, tmux 3.8, aerospace, Ghostty]
     With `set-titles on` tmux titles each terminal's window, and
     `#{T:set-titles-string}` in `list-clients` is that title, client by client:
-    `lenny / claude` there and `lenny / claude` in `aerospace list-windows`.
+    `atlas / claude` there and `atlas / claude` in `aerospace list-windows`.
     A pid tells only the application: every Ghostty window has the same one.
   - **The walk.** An outer layer skipped for want of coordinates, which
     answers `focus-window`, is remembered. Before the next layer that answers
@@ -6808,6 +6812,22 @@ of this section is that it prevents re-litigating.
     no longer be told apart there, and the watcher logs which when it asks.
     [measured 2026-12-06] One look at sixteen PATH directories is 2ms; the
     reason is the shape, not the time.
+- **D-160** (2026-12-07) — **The default glyphs are plain Unicode; a Nerd
+  Font's marks are the user's glyph table.** `session.DefaultGlyphs` is
+  `▲` `✕` `◆` `↻`, and the picker's own marks are `●`, `○` and a `❯`
+  prompt.
+  - **Why.** The defaults were Font Awesome codepoints from the private-use
+    area, so a terminal without a Nerd Font drew boxes on every pane, in the
+    agents tab and in the picker — and the picker, whose glyphs are not
+    configurable, said a state by its order alone. That was a fact of one
+    machine shipped as everybody's default, and publishing makes it a first
+    impression.
+  - **What it costs.** Nothing for whoever has a Nerd Font: the old marks are
+    four lines under `integrations.tmux.settings.glyphs`, written in the
+    tmux README as escapes. The picker reads core's table and not tmux's, so
+    a user who sets Nerd Font glyphs for tmux sees the two lists disagree;
+    giving the picker a glyph table is what would end that, and nobody has
+    asked for it yet.
 
 **The payload discussion of 2026-09-17 is now ratified**
  in D-10 through D-18.
@@ -7373,12 +7393,12 @@ entry per decision, with the reversals named as D-4 and D-6 name theirs.
 ```
 both working                        alpha wants an answer
   pane 4   ↻ agent-notify             pane 4   ▲ agent-notify
-  pane 5   ↻ lenny                    pane 5   ↻ lenny
+  pane 5   ↻ atlas                    pane 5   ↻ atlas
   tab      ↻ notes                    tab      ▲ notes
 
 beta finished its turn              alpha's agent exited
   pane 4   ▲ agent-notify             pane 4   shell-a
-  pane 5   ▢ lenny                    pane 5   ▢ lenny
+  pane 5   ▢ atlas                    pane 5   ▢ atlas
   tab      ▲ notes                    tab      ▢ notes
 ```
 
@@ -7417,15 +7437,15 @@ beta finished its turn              alpha's agent exited
 ```
   agent   session        state                             pane
   claude  agent-notify   working                           ↻ agent-notify
-  codex   lenny          working                           ↻ lenny
+  codex   atlas          working                           ↻ atlas
                                                            ↻ notes   <- the tab
 
-  codex   lenny          blocked-on-you/permission-prompt  ▲ lenny
+  codex   atlas          blocked-on-you/permission-prompt  ▲ atlas
   claude  agent-notify   blocked-on-you/permission-prompt  ▲ agent-notify
                                                            ▲ notes
 
   claude  agent-notify   blocked-on-you/permission-prompt  ▲ agent-notify
-  codex   lenny          idle/interrupted                  lenny
+  codex   atlas          idle/interrupted                  atlas
                                                            ▲ notes
 ```
 
@@ -7548,7 +7568,7 @@ integrations ok    reported by pid 49566 at 23:38:19Z
 ```
   A blocked-on-you  on   1    A agent-notify  permission-pr…  now
   X broke           off  0
-  O finished-a-turn on   1    O lenny                         now
+  O finished-a-turn on   1    O atlas                         now
   ~ working         on   2    ~ agent-notify   2m | ~ nushell  1s
   . idle            off  0
 ```

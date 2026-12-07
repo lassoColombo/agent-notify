@@ -11,10 +11,10 @@
 ---
 
 ```
-  ⌕  filter agents…            │ May I run rm -rf ./build ?
+  ❯  filter agents…            │ May I run rm -rf ./build ?
  ───────────────────────────── │
- ▌ ⚠ agent-notify          12m │ ▌ What it would remove
-   ✕ lenny-62              52m │
+ ▌ ▲ agent-notify          12m │ ▌ What it would remove
+   ✕ atlas-62              52m │
    ↻ wholeness              2m │  ./build — 2.1G of cached object files
 ```
 
@@ -98,10 +98,6 @@ is installed and finding sessions. This section does all three.
   [aerospace](../agent-notify-aerospace-container). Without one, enter runs
   `focus-session` and `focus-session` says it cannot.
 - **Go 1.26 or newer** to build. `.tool-versions` pins 1.26.2.
-- **A Nerd Font in your terminal.** The state glyphs are Font Awesome
-  codepoints out of the private-use area — the same marks the cockpit and the
-  tmux status line wear. Without one you get boxes where the glyphs should be,
-  and the list says a state by its order alone.
 - **No fzf binary is needed.** fzf is compiled in as a library, so there is
   nothing to install and nothing whose version can drift from what this was
   built against.
@@ -465,7 +461,7 @@ crash, and the thing you file a bug about rather than fix.
 
 ```
  integrations.picker.settings.colors base09 = "gold" is not a colour, so base09 is still #f6c177 (and 2 more)
-  ⌕  filter sessions…                                                          5/5
+  ❯  filter sessions…                                                          5/5
 ```
 
 One line rather than all of them, in gold, with a count of the rest — a file
@@ -528,17 +524,17 @@ the cockpit's row, so that the two lists say the same thing about the same
 agent (D-133).
 
 ```
- ▌ ⚠ agent-notify          12m
+ ▌ ▲ agent-notify          12m
 ```
 
 | glyph | state | hue |
 | --- | --- | --- |
-| warning triangle | `blocked-on-you` | love |
-| a cross | `broke` | gold |
-| speech bubble | `finished-a-turn` | foam |
-| circular arrows | `working` | bright pine |
-| a dot | `idle` | subtle |
-| a hollow dot | `ended` | muted |
+| `▲` a triangle | `blocked-on-you` | love |
+| `✕` a cross | `broke` | gold |
+| `◆` a diamond | `finished-a-turn` | foam |
+| `↻` a circular arrow | `working` | bright pine |
+| `●` a dot | `idle` | subtle |
+| `○` a hollow dot | `ended` | muted |
 
 **The state is the glyph in its hue, and not a word.** The row used to carry
 `blocked/permission-prompt` beside the glyph, as a badge. The list is scanned
@@ -638,7 +634,7 @@ Nothing here walks agent-notify's directory layout or drives a container:
   purpose: a jump that fails says why, in the words the container that refused
   it wrote.
 
-It never opens the subscriber socket. A picker lives for as long as it takes to
+It never watches the store. A picker lives for as long as it takes to
 choose, and one cold read at startup is the whole of its relationship with the
 store.
 
@@ -670,9 +666,10 @@ somebody makes.
 - **One paste by hand, and it carries a path.** The keybinding is yours to
   write (D-101), and it names an absolute path because tmux's popup runs with
   the server's `PATH`; a `make install` to a different `GOBIN` is a keybinding to edit.
-- **The glyphs assume a Nerd Font**, and there is no ASCII fallback. A terminal
-  without one draws boxes where the glyphs are, and since a state is now only
-  its glyph, the list then says a state by its order alone.
+- **The glyphs are not configurable here.** They are core's defaults, plain
+  Unicode that any monospace font draws, and the same marks the cockpit and the
+  tmux panes wear — unless tmux was given a glyph table of its own, and then
+  the two lists disagree.
 - **The container side is somebody else's.** Enter is only as good as the
   container integrations installed beside it, and a `focus-session` that cannot
   find your window fails in the container's words, not this program's.

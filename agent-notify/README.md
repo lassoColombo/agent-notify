@@ -77,14 +77,14 @@ This directory is the **core** module of agent-notify: one Go module that is bot
 a library and the `agent-notify` command.
 
 Everything an agent tells it arrives as one of nine events, and everything a
-display is told is one of six states. That is the whole point: a tab title, a
-menu bar and a notifier all read the same record, and none of them knows whether
+display is told is one of six states. That is the whole point: a tmux pane mark, a
+picker and a notifier all read the same record, and none of them knows whether
 the session behind it is Claude Code or Codex.
 
 ```
 $ agent-notify list
-30  lenny-load         finished-a-turn  2h15m    No. Tre cose nel worktree non sono mie…
-30  lenny-integration  finished-a-turn  2h12m    Quinto punto: la granularità…
+30  atlas-load         finished-a-turn  2h15m    No. Three changes in the worktree are not…
+30  atlas-integration  finished-a-turn  2h12m    Fifth point: granularity…
 20  agent-notify-95    working          38s      Ten agents are running in the background…
 ```
 
@@ -117,8 +117,9 @@ has to start it: the first hook that finds nobody holding the lock starts one.
 
 A **tool-integration** renders that state (a display), acts on it (a container:
 where is this session, and bring it to the front), or both. Core runs it with a
-subcommand and JSON on stdin; a display that must own its process — a menu bar
-— watches the store the same way the session-watcher does. Several displays at
+subcommand and JSON on stdin; a display that must own its process — the agents
+tab, `agent-notify tail` — watches the store the same way the session-watcher
+does. Several displays at
 once is the ordinary case, and they never talk to each other.
 
 Reading does not need any of this. `agent-notify list` and `subscribe.Read` go
@@ -157,13 +158,13 @@ integrations find core through a `replace` directive pointing at this directory.
 
 ### Clone the monorepo
 
-One repository, ten modules. It used to be ten repositories; it is not any more,
-and nothing about the layout below is optional — the integrations' `go.mod`
+One repository, seven modules: core, two agent-integrations and four
+tool-integrations. Nothing about the layout below is optional — the integrations' `go.mod`
 files say `replace github.com/lassoColombo/agent-notify => ../../agent-notify`,
 which is a path relative to where they sit.
 
 ```sh
-git clone <your remote>/agent-notify.git ~/projects/agent-notify
+git clone https://github.com/lassoColombo/agent-notify.git ~/projects/agent-notify
 cd ~/projects/agent-notify
 ls
 # agent-integrations  agent-notify  tool-integrations
@@ -184,8 +185,10 @@ not on your PATH.
 
 ```sh
 make install GOBIN=/opt/homebrew/bin
-``` `make test` runs every module's tests; the `go.work` at
-the root is what lets an editor see all eight modules as one.
+```
+
+`make test` runs every module's tests; the `go.work` at the root is what lets
+an editor see all seven modules as one.
 
 ### Set them up
 
@@ -284,8 +287,8 @@ actually happening.**
 
 ```
 $ agent-notify focus-session <TAB>
-lenny-load              finished-a-turn
-lenny-integration       finished-a-turn
+atlas-load              finished-a-turn
+atlas-integration       finished-a-turn
 agent-notify-95         working
 ```
 
@@ -710,7 +713,7 @@ statusline polls three times a second has no business writing.
 
 ```
 $ agent-notify list
-30  lenny-load         finished-a-turn  2h15m    No. Tre cose nel worktree non sono mie…
+30  atlas-load         finished-a-turn  2h15m    No. Three changes in the worktree are not…
 20  agent-notify-95    working          38s      Ten agents are running in the background…
 ```
 
@@ -725,22 +728,22 @@ repository are all called the same thing. The state is `kernel` or
 
 ```json
 {
-  "key": { "host": "your-mac", "agent": "claude", "session_id": "099ccac2-…" },
+  "key": { "host": "your-mac", "agent": "claude", "session_id": "5f0c2a1e-…" },
   "sequence": 2009,
   "kernel": "finished-a-turn",
   "rank": 30,
   "state_since": "2026-09-23T18:21:58.085016Z",
   "created_at": "2026-09-20T20:05:25.759763Z",
   "updated_at": "2026-09-23T18:21:58.085016Z",
-  "name": "lenny-load",
-  "cwd": "/Users/you/projects/lenny",
+  "name": "atlas-load",
+  "cwd": "/Users/you/projects/atlas",
   "branch": "main",
   "model": "claude-opus-5",
-  "message": "No. Tre cose nel worktree non sono mie…",
+  "message": "No. Three changes in the worktree are not…",
   "usage": {
     "input": 2948, "output": 1895427,
     "cache_read": 438096474, "cache_write": 5698697, "reasoning": 802279,
-    "counted_through": "req_011CfLqQtmu6TjnZMKaWpzkL"
+    "counted_through": "req_011CExampleRequestId0001"
   },
   "process": { "pid": 23055, "started_at": "…", "boot_id": "027BA0B8-…" },
   "captured_context": { "captured_at": "…", "ancestry": [], "by": {} },
@@ -770,7 +773,7 @@ being told before blaming the display.
 ```
 $ agent-notify tail --wake-on kernel
 ── 21:04:11: 3 session(s) ──
-30  lenny-load         finished-a-turn  2h15m
+30  atlas-load         finished-a-turn  2h15m
 20  agent-notify-95    working          38s
 21:04:26  30  agent-notify-95   finished-a-turn   Done — the README is written.
 ```
@@ -791,7 +794,7 @@ who is already looking at the thing it wants to tell them about. A notifier's
 rule for it is to notify anyway.
 
 ```sh
-agent-notify focused lenny-load
+agent-notify focused atlas-load
 # yes
 ```
 
@@ -859,10 +862,10 @@ whether the pane is there.
 | `--quiet` | switch | say nothing; the exit code is the answer |
 
 ```
-$ agent-notify focus-session lenny-load
+$ agent-notify focus-session atlas-load
   aerospace-container    focused
   tmux                   focused
-lenny-load is in front.
+atlas-load is in front.
 ```
 
 An agent inside tmux gives the window manager nothing to find its window by,
@@ -907,11 +910,11 @@ merged.
 | `--remove` | switch | delete this owner's section instead of writing it |
 
 ```sh
-agent-notify annotate lenny-load jira '{"ticket": "OPS-4417"}'
-# lenny-load: annotations.jira written (sequence 2010)
+agent-notify annotate atlas-load jira '{"ticket": "OPS-1234"}'
+# atlas-load: annotations.jira written (sequence 2010)
 
-echo '{"ticket": "OPS-4417"}' | agent-notify annotate lenny-load jira -
-agent-notify annotate lenny-load jira --remove
+echo '{"ticket": "OPS-1234"}' | agent-notify annotate atlas-load jira -
+agent-notify annotate atlas-load jira --remove
 ```
 
 `-` as the JSON reads stdin. Invalid JSON is refused before anything is written.
@@ -1013,11 +1016,11 @@ which needs no script at all.
 
 ## The library
 
-Seven packages are the entire public surface, and they are exactly the seven
-directories at the top of the module — the doors. Everything else is under an
+Five packages are the entire public surface, and they are exactly the five
+library directories at the top of the module — the doors. Everything else is under an
 `internal/`, where it can change without breaking a module we do not control,
 which is the whole reason the boundary is there. `main.go` sits beside them
-because the command line is a client of the same seven and never a second
+because the command line is a client of the same five and never a second
 implementation of anything (R14).
 
 All of them are under `github.com/lassoColombo/agent-notify/`.
@@ -1134,8 +1137,8 @@ transitions, and `view.Changed` is what moved since the last render — empty on
 the first, which is what stops a notifier that started thirty seconds ago
 announcing every agent that happens to be blocked.
 
-A display that must own its process — a menu bar — fills in no `Render`, is
-started by launchd, and calls `subscribe.Run(ctx, me, paint)`: it watches the
+A display that must own its process — one a person starts, like the tmux
+agents tab — fills in no `Render` and calls `subscribe.Run(ctx, me, paint)`: it watches the
 store and hands `paint` a view whenever something in `WakeOn` moves, starting a
 session-watcher if none is running. `agent-notify tail` is the same loop.
 

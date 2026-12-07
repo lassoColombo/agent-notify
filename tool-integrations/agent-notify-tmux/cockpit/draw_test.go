@@ -48,7 +48,7 @@ func TestEveryFieldTheListReadsIsOneItWakesFor(t *testing.T) {
 // (D-128).
 func TestTheBackgroundIsDrawnBelowAndNeverSelected(t *testing.T) {
 	away := unplaced("away", session.BlockedOnYou)
-	away.Cwd = "/Users/somebody/projects/cybergon"
+	away.Cwd = "/Users/somebody/projects/payments"
 	got := drawn([]session.Record{away, placed("alpha", session.Working, socket, "%5")},
 		server(true, theList, at("%5", "@1")), "%5", 40, 20)
 	agent, background := strings.Index(got, "alpha"), strings.Index(got, "╌ in background ╌")

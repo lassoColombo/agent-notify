@@ -208,7 +208,7 @@ func windowScene(t *testing.T, raised string, outerMethods []string) (
   *) exit 1 ;;
 esac`)
 	fake(t, "inner", `case "$1" in
-  windows-showing) cat > '`+handed+`/windows-showing'; echo '[{"id":"/dev/ttys000","pid":1251,"title":"lenny / claude"}]' ;;
+  windows-showing) cat > '`+handed+`/windows-showing'; echo '[{"id":"/dev/ttys000","pid":1251,"title":"atlas / claude"}]' ;;
   focus) cat > '`+handed+`/focus'; echo '{"ok":true}' ;;
   *) exit 1 ;;
 esac`)
@@ -258,7 +258,7 @@ func TestTheWindowShowingASessionComesForwardFirst(t *testing.T) {
 	if err := json.Unmarshal([]byte(handedTo(t, handed, "focus-window")), &window); err != nil {
 		t.Fatalf("focus-window was handed %q: %v", handedTo(t, handed, "focus-window"), err)
 	}
-	if window.Window.Title != "lenny / claude" || len(window.Ancestry) != 3 || window.Ancestry[2].PID != 1054 {
+	if window.Window.Title != "atlas / claude" || len(window.Ancestry) != 3 || window.Ancestry[2].PID != 1054 {
 		t.Errorf("focus-window was handed %+v, want the window and the chain up to Ghostty", window)
 	}
 	var focus container.FocusInput

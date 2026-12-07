@@ -40,7 +40,7 @@ func stand(t *testing.T, body string) (Aerospace, func() string) {
 // windows is the answer `list-windows --all --json --format …` gives, copied
 // from the shape aerospace 0.20.3 actually prints.
 const windowsJSON = `[
-  {"app-name":"Firefox","app-pid":3747,"window-id":107,"window-title":"LENNY — Grafana"},
+  {"app-name":"Firefox","app-pid":3747,"window-id":107,"window-title":"ATLAS — Grafana"},
   {"app-name":"Ghostty","app-pid":3434,"window-id":34,"window-title":"home |  agent-notify"}
 ]`
 
@@ -131,9 +131,9 @@ func TestARefusalCarriesAerospacesOwnWords(t *testing.T) {
 // twoTmuxWindows is two Ghostty windows, each a tmux client titled by tmux
 // with `#S / #W`, one title the other's prefix.
 const twoTmuxWindows = `[
-  {"app-name":"Firefox","app-pid":3747,"window-id":107,"window-title":"lenny / claude"},
-  {"app-name":"Ghostty","app-pid":1054,"window-id":47,"window-title":"lenny / claude-2"},
-  {"app-name":"Ghostty","app-pid":1054,"window-id":46,"window-title":"lenny / claude"}
+  {"app-name":"Firefox","app-pid":3747,"window-id":107,"window-title":"atlas / claude"},
+  {"app-name":"Ghostty","app-pid":1054,"window-id":47,"window-title":"atlas / claude-2"},
+  {"app-name":"Ghostty","app-pid":1054,"window-id":46,"window-title":"atlas / claude"}
 ]`
 
 // clientChain is the chain core walks up from a tmux client: `tmux attach`,
@@ -154,7 +154,7 @@ func clientChain() []session.Ancestor {
 func TestFocusWindowGoesToTheWindowTitledWhole(t *testing.T) {
 	aerospace, asked := stand(t, listing(twoTmuxWindows, focusedJSON))
 
-	window := container.Window{ID: "/dev/ttys000", PID: 1251, Title: "lenny / claude"}
+	window := container.Window{ID: "/dev/ttys000", PID: 1251, Title: "atlas / claude"}
 	outcome, err := FocusWindow(aerospace, window, clientChain())
 	if err != nil || !outcome.OK {
 		t.Fatalf("FocusWindow = %+v, %v", outcome, err)
@@ -192,7 +192,7 @@ func TestFocusedSaysYesWhenItIsTheOneInFront(t *testing.T) {
 }
 
 func TestFocusedSaysNoWhenYouAreLookingAtSomethingElse(t *testing.T) {
-	front := `[{"app-name":"Firefox","app-pid":3747,"window-id":107,"window-title":"LENNY — Grafana"}]`
+	front := `[{"app-name":"Firefox","app-pid":3747,"window-id":107,"window-title":"ATLAS — Grafana"}]`
 	aerospace, _ := stand(t, listing(windowsJSON, front))
 
 	coordinates, _ := json.Marshal(Coordinates{Chain: nestedChain(), Title: "home | "})

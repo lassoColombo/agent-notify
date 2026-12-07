@@ -49,10 +49,10 @@ func scriptCalled(t *testing.T, name, body string) string {
 // the session's key and nothing else, because that is also what reaps the
 // alerter holding the previous banner.
 func TestTheArgumentsAreOneBannerPerSession(t *testing.T) {
-	notice := Notice{Key: "a/b/c", Title: "lenny", Subtitle: "blocked on you", Body: "Shall I?"}
+	notice := Notice{Key: "a/b/c", Title: "atlas", Subtitle: "blocked on you", Body: "Shall I?"}
 	got := theArgumentsFor(notice, "/tmp/love.png", Sound{Plays: true}, 10*time.Second)
 
-	for _, want := range []string{"--group=a/b/c", "--title=lenny", "--subtitle=blocked on you", "--message=Shall I?"} {
+	for _, want := range []string{"--group=a/b/c", "--title=atlas", "--subtitle=blocked on you", "--message=Shall I?"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("%v does not say %s", got, want)
 		}
